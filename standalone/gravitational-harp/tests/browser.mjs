@@ -341,7 +341,7 @@ try {
     }
   });
 
-  await check('the 15-piece party set is playable, browsable and separate from Christmas', async () => {
+  await check('the 21-piece party set is playable, browsable and separate from Christmas', async () => {
     const partyContext = await browser.newContext({ viewport: base, acceptDownloads: true });
     try {
       const party = await partyContext.newPage();
@@ -360,9 +360,16 @@ try {
       await btn('Pause', party).click();
       await btn('Christmas party', party).press('Space');
       assert.equal(await btn('Christmas party', party).getAttribute('aria-pressed'), 'true');
+      await party.locator('[data-preset="carol-of-the-bells-funk"]').click();
+      assert.equal(await party.locator('#piece-orbits').innerText(), '3');
+      assert.equal(await party.locator('#piece-strings').innerText(), '26');
+      await btn('Play', party).click();
+      await party.waitForFunction(() => document.getElementById('seek').valueAsNumber > .30);
+      await btn('Pause', party).click();
+      await shot(party, 'party-electro-funk');
       const ids = new Set();
-      for (let start = 1; start <= 15; start += 5) {
-        assert.equal(await party.locator('#repertoire-range').innerText(), start + '–' + (start + 4) + ' of 15');
+      for (let start = 1; start <= 21; start += 5) {
+        assert.equal(await party.locator('#repertoire-range').innerText(), start === 21 ? '21 of 21' : start + '–' + (start + 4) + ' of 21');
         for (const item of await party.locator('.preset').all()) {
           ids.add(await item.getAttribute('data-preset'));
           const title = await item.locator('.preset-name').innerText();
@@ -370,9 +377,9 @@ try {
           assert.equal(await party.locator('#scene-title').innerText(), title);
           assert.equal(await item.getAttribute('aria-pressed'), 'true');
         }
-        if (start < 11) await btn('Next pieces', party).press('Enter');
+        if (start < 21) await btn('Next pieces', party).press('Enter');
       }
-      assert.equal(ids.size, 15);
+      assert.equal(ids.size, 21);
       assert.ok(await btn('Next pieces', party).isDisabled());
       await party.waitForFunction(() => JSON.parse(localStorage.getItem('gravitational-harp/project/v1'))?.builtScore?.preset
         === 'reindeer-polka');
@@ -384,7 +391,7 @@ try {
       await btn('Christmas', party).click();
       await party.locator('#project-file').setInputFiles({ name: 'reindeer.harp.json', mimeType: 'application/json', buffer: bytes });
       await waitText(party, '#status', 'Opened');
-      assert.equal(await party.locator('#repertoire-range').innerText(), '11–15 of 15');
+      assert.equal(await party.locator('#repertoire-range').innerText(), '21 of 21');
       assert.ok(await party.locator('[data-preset="reindeer-polka"][aria-pressed="true"]').isVisible());
       for (const [width, height] of [[1366, 680], [820, 1080], [390, 844], [320, 640]]) {
         await party.setViewportSize({ width, height });

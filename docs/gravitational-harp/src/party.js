@@ -1,4 +1,5 @@
 import { arrangeTune, repeatPhrase } from './arrangement.js';
+import { PARTY_GROOVES } from './party-grooves.js';
 
 const nutcracker = 'https://imslp.org/wiki/The_Nutcracker_(ballet),_Op.71_(Tchaikovsky,_Pyotr)';
 const carolBookPage = page => 'https://www.pghardy.net/tunebooks/pgh_xmas_tunebook.pdf#page=' + page;
@@ -365,4 +366,5 @@ const arrangements = [
   },
 ];
 
-export const PARTY_PRESETS = arrangements.map(options => arrangeTune(options, 'party'));
+const [opener, ...encores] = arrangements.map(options => arrangeTune(options, 'party'));
+export const PARTY_PRESETS = [opener, ...PARTY_GROOVES, ...encores];

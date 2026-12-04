@@ -158,6 +158,37 @@ test('the party set preserves swing and Trepak’s octave change', () => {
   assert.deepEqual(trepak.find(note => note.step === 64), { step: 64, midi: 91 });
 });
 
+test('party covers preserve the carol melodies and use repeating funk and disco parts', () => {
+  const score = id => presetScore(PRESETS.find(p => p.id === id));
+  for (const [original, cover] of [
+    ['deck-the-halls', 'deck-the-halls-disco'],
+    ['joy-to-the-world', 'joy-to-the-world-gospel-funk'],
+    ['god-rest-you-merry', 'god-rest-you-merry-funk'],
+  ]) {
+    const lead = score(original);
+    const groove = score(cover);
+    assert.equal(groove.bars, lead.bars);
+    assert.deepEqual(groove.parts[0].notes, lead.parts[0].notes.map(({ step, midi }) => ({ step: step * 2, midi })));
+    const plan = compileScore(groove);
+    assert.ok(plan.rings >= 3);
+    assert.ok(plan.scene.strings.length * 2 < plan.events.length);
+  }
+  const electro = score('carol-of-the-bells-funk');
+  const plan = compileScore(electro);
+  assert.deepEqual(electro.parts[0].notes.slice(0, 5).map(({ step, midi }) => [step, midi]),
+    [[0, 72], [4, 71], [6, 72], [8, 69], [12, 72]]);
+  assert.equal(plan.rings, 3);
+  assert.ok(plan.scene.strings.some(string => string.midi === 72 && plan.events.filter(event => event.string === string).length >= 8));
+});
+
+test('the two new marches keep their fanfare and swung chorus pitches', () => {
+  const lead = id => presetScore(PRESETS.find(p => p.id === id)).parts[0].notes.map(({ step, midi }) => [step, midi]);
+  assert.deepEqual(lead('nutcracker-march-funk').slice(0, 6),
+    [[0, 74], [6, 74], [8, 74], [10, 74], [12, 76], [18, 76]]);
+  assert.deepEqual(lead('wooden-soldiers-boogie').slice(0, 5),
+    [[0, 67], [2, 72], [3, 64], [6, 69], [9, 67]]);
+});
+
 test('a regular repeating score needs one carrier and one string per distinct tone', () => {
   const score = emptyScore();
   score.parts[0].notes = Array.from({ length: loopTicks(score) }, (_, step) =>
