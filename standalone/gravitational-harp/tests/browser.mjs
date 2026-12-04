@@ -651,12 +651,12 @@ try {
       }
       const chord = [50, 57, 66, 74, 81];
       const mixed = await render(chord, 'harp', .32, .57, true);
-      const samples = bank.getChannelData(0);
+      const samples = bank.buffer.getChannelData(0);
       const guard = Math.max(...Object.values(PLUCK_BANK).flat().map(([, , start, frames]) => {
-        const end = (start + frames) / BANK_RATE;
+        const end = (start + frames) / BANK_RATE + bank.offset;
         return rms(samples, end + .016, end + .032);
       }));
-      return { decoded: true, duration: bank.duration, rows,
+      return { decoded: true, duration: bank.buffer.duration, offset: bank.offset, rows,
         peak: mixed.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0),
         chord: chord.map(pitch => amplitude(mixed, midiFrequency(pitch))), guard };
     });
@@ -667,7 +667,7 @@ try {
     assert.ok(harpG5.tail > felt.tail * 2, JSON.stringify(result));
     assert.ok(nearEnd.high > harpG5.high * 1.2, JSON.stringify(result));
     assert.ok(result.peak < .88 && result.peak > .05 && result.chord.every(amp => amp > .0008), JSON.stringify(result));
-    assert.ok(result.guard < .00015, JSON.stringify(result));
+    assert.ok(result.guard < .00003, JSON.stringify(result));
     console.log('Recorded audio measurement', JSON.stringify(result));
   });
 

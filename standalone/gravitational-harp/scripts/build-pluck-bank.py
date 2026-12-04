@@ -13,6 +13,7 @@ from scipy.ndimage import uniform_filter1d
 
 
 RATE = 44100
+ATTACK_THRESHOLD = .008
 HARP = [
     (35, 'B1_f1'), (41, 'F2_f1'), (45, 'A2_mf1'), (52, 'E3_mf1'), (55, 'G3_mf1'),
     (59, 'B3_mf1'), (62, 'D4_mf1'), (65, 'F4_mf1'), (72, 'C5_f1'),
@@ -87,12 +88,15 @@ def build(harp_directory, comb_directory):
             samples.extend((clip, silence))
             cursor += len(clip) + len(silence)
     raw = np.concatenate(samples).astype('<f4').tobytes()
+    bank = source / 'assets' / 'pluck-bank.mp3'
     subprocess.run([
         'ffmpeg', '-y', '-v', 'error', '-f', 'f32le', '-ar', str(RATE), '-ac', '1', '-i', '-',
-        '-c:a', 'libmp3lame', '-q:a', '4', str(source / 'assets' / 'pluck-bank.mp3'),
+        '-c:a', 'libmp3lame', '-q:a', '4', str(bank),
     ], input=raw, check=True)
+    attack_frame = np.flatnonzero(np.abs(read(bank)[:int(.10 * RATE)]) > ATTACK_THRESHOLD)[0]
     rows = ['// Each anchor is [MIDI note, measured Hz, start frame, length in frames].',
-            f'export const BANK_RATE = {RATE};', 'export const PLUCK_BANK = {']
+            f'export const BANK_RATE = {RATE};', f'export const BANK_ATTACK_THRESHOLD = {ATTACK_THRESHOLD};',
+            f'export const BANK_ATTACK_FRAME = {attack_frame};', 'export const PLUCK_BANK = {']
     for kind, anchors in metadata.items():
         rows.append(f'  {json.dumps(kind)}: [')
         rows.extend(f'    {json.dumps(anchor)},' for anchor in anchors)

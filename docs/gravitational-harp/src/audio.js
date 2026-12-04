@@ -1,6 +1,6 @@
 import { clamp } from './orbits.js';
 import { frequencyMidi } from './music.js';
-import { BANK_RATE, PLUCK_BANK } from './pluck-bank.js';
+import { BANK_ATTACK_FRAME, BANK_ATTACK_THRESHOLD, BANK_RATE, PLUCK_BANK } from './pluck-bank.js?v=2';
 
 const BANK_URL = './assets/pluck-bank.mp3';
 export const RELEASE_TIME = 4600;
@@ -85,7 +85,14 @@ export class HarpAudio {
 
   loadBank() {
     this.bankPromise ??= this.preload().then(async bytes => {
-      if (bytes) this.bank = await this.context.decodeAudioData(bytes);
+      if (bytes) {
+        const buffer = await this.context.decodeAudioData(bytes);
+        // Some decoders retain the MP3 encoder's leading padding. Locate the
+        // first recorded attack against the same threshold used at build time.
+        const beginning = buffer.getChannelData(0).subarray(0, Math.ceil(.10 * buffer.sampleRate));
+        const attack = beginning.findIndex(sample => Math.abs(sample) > BANK_ATTACK_THRESHOLD);
+        if (attack >= 0) this.bank = { buffer, offset: attack / buffer.sampleRate - BANK_ATTACK_FRAME / BANK_RATE };
+      }
       return this.bank ?? null;
     }).catch(() => null).finally(() => {
       this.encoded = null;
@@ -223,7 +230,7 @@ export class HarpAudio {
       const duration = frames / BANK_RATE / rate;
       const edge = 1 - 2 * clamp(Math.min(position, 1 - position), .045, .5);
       const brilliance = Math.sqrt(clamp(strength, 0, 1));
-      source.buffer = this.bank;
+      source.buffer = this.bank.buffer;
       source.playbackRate.value = rate;
       tone.type = 'lowpass';
       tone.Q.value = .18;
@@ -236,7 +243,7 @@ export class HarpAudio {
       gain.value = level;
       if (sound === 'felt') gain.setTargetAtTime(level * .12, time + .10, .48 * register);
       source.connect(tone).connect(envelope).connect(panNode);
-      source.start(time, start / BANK_RATE);
+      source.start(time, Math.max(0, start / BANK_RATE + this.bank.offset));
       source.stop(time + duration);
       finishVoice(source, tone, envelope);
     }

@@ -1,5 +1,7 @@
 // Each anchor is [MIDI note, measured Hz, start frame, length in frames].
 export const BANK_RATE = 44100;
+export const BANK_ATTACK_THRESHOLD = 0.008;
+export const BANK_ATTACK_FRAME = 127;
 export const PLUCK_BANK = {
   "harp": [
     [35, 61.369234, 0, 138915],
