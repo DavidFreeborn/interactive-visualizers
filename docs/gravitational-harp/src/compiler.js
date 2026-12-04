@@ -1,6 +1,8 @@
 import { TAU, DEG, mod, createCrossingIndex, crossingsBetween, repeatCrossings,
-  radiusForPeriod, segmentGeometry } from './orbits.js';
-import { loopTicks, tickSeconds, midiFrequency, makeAcousticString, stringFrequency } from './music.js';
+  radiusForPeriod, orbitPathKey } from './orbits.js';
+import { loopTicks, tickSeconds, midiFrequency, stringFrequency } from './music.js';
+import { maximumMatching, chord, singleCrossing, tuneLayout } from './string-layout.js';
+import { resonantLayouts } from './resonant.js';
 
 const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
 const lcm = (a, b) => a * b / gcd(a, b);
@@ -15,81 +17,7 @@ function primitivePeriod(notes, ticks) {
   return ticks;
 }
 
-// Edmonds' augmenting-path algorithm. Contract a blossom when an edge joins
-// two outer vertices in the same alternating forest, then lift the path.
-export function maximumMatching(graph) {
-  const size = graph.length;
-  const mate = new Int32Array(size).fill(-1);
-  const parent = new Int32Array(size);
-  const base = new Int32Array(size);
-  const queued = new Uint8Array(size);
-  const marked = new Uint8Array(size);
-  const ancestors = new Uint8Array(size);
-
-  function meet(a, b) {
-    ancestors.fill(0);
-    for (;;) {
-      a = base[a];
-      ancestors[a] = 1;
-      if (mate[a] === -1) break;
-      a = parent[mate[a]];
-    }
-    for (;;) {
-      b = base[b];
-      if (ancestors[b]) return b;
-      b = parent[mate[b]];
-    }
-  }
-
-  function markPath(v, origin, child) {
-    while (base[v] !== origin) {
-      marked[base[v]] = marked[base[mate[v]]] = 1;
-      parent[v] = child;
-      child = mate[v];
-      v = parent[child];
-    }
-  }
-
-  for (let root = 0; root < size; root++) {
-    if (mate[root] !== -1) continue;
-    parent.fill(-1);
-    queued.fill(0);
-    for (let i = 0; i < size; i++) base[i] = i;
-    const queue = [root];
-    queued[root] = 1;
-    let tip = -1;
-    for (let i = 0; i < queue.length && tip === -1; i++) {
-      const v = queue[i];
-      for (const w of graph[v]) {
-        if (base[v] === base[w] || mate[v] === w) continue;
-        if (w === root || (mate[w] !== -1 && parent[mate[w]] !== -1)) {
-          const origin = meet(v, w);
-          marked.fill(0);
-          markPath(v, origin, w);
-          markPath(w, origin, v);
-          for (let j = 0; j < size; j++) {
-            if (!marked[base[j]]) continue;
-            base[j] = origin;
-            if (!queued[j]) { queued[j] = 1; queue.push(j); }
-          }
-        } else if (parent[w] === -1) {
-          parent[w] = v;
-          if (mate[w] === -1) { tip = w; break; }
-          queued[mate[w]] = 1;
-          queue.push(mate[w]);
-        }
-      }
-    }
-    while (tip !== -1) {
-      const p = parent[tip];
-      const next = mate[p];
-      mate[tip] = p;
-      mate[p] = tip;
-      tip = next;
-    }
-  }
-  return mate;
-}
+export { maximumMatching };
 
 function partitions(items) {
   const result = [];
@@ -139,37 +67,6 @@ function canonShifts(tracks) {
     used.add(shift);
   }
   return shifts;
-}
-
-function add(point, unit, amount) {
-  return { x: point.x + unit.x * amount, y: point.y + unit.y * amount };
-}
-
-function reach(point, unit, outer) {
-  const along = point.x * unit.x + point.y * unit.y;
-  return -along + Math.sqrt(along ** 2 + outer ** 2 - point.x ** 2 - point.y ** 2);
-}
-
-function chord(p, q, ring, outer) {
-  const dx = q.x - p.x;
-  const dy = q.y - p.y;
-  const size = Math.hypot(dx, dy);
-  const unit = { x: dx / size, y: dy / size };
-  const backwards = { x: -unit.x, y: -unit.y };
-  const extension = 0.085 * ring + 0.16 * size;
-  return {
-    a: add(p, backwards, Math.min(extension, 0.8 * reach(p, backwards, outer))),
-    b: add(q, unit, Math.min(extension, 0.8 * reach(q, unit, outer))),
-  };
-}
-
-function singleCrossing(p, ring, inner, outer, midi, step) {
-  const theta = Math.atan2(p.y, p.x);
-  const slant = 1.15 * (mod(midi * 0.618034 + step * 0.414214, 1) - 0.5);
-  const unit = { x: Math.cos(theta + slant), y: Math.sin(theta + slant) };
-  const inside = Math.min(0.34 * ring, 0.73 * (ring - inner));
-  const outside = Math.min(0.31 * ring, 0.8 * reach(p, unit, outer));
-  return { a: add(p, unit, -inside), b: add(p, unit, outside) };
 }
 
 function makeLayout(groups, tick, canon = null) {
@@ -225,32 +122,71 @@ function makeLayout(groups, tick, canon = null) {
       }
     }
   });
-  const largestSpan = Math.max(...raw.map(string => 2 * segmentGeometry(string).length * midiFrequency(string.midi)));
-  star.metresPerUnit = Math.min(0.36 / radii.at(-1), 245 / largestSpan);
-  const strings = raw.map(string => makeAcousticString(string, star, string.midi));
-  const length = raw.reduce((acc, string) => acc + segmentGeometry(string).length, 0);
-  return { scene: { star, planets, strings }, length, layout: canon ? 'canon' : planets.length > 1 ? 'layers' : 'single' };
+  return tuneLayout(star, planets, raw, canon ? 'canon' : planets.length > 1 ? 'layers' : 'single');
 }
 
 export const eventPart = event => event.planet.voiceId || event.string.partId;
 
 const compareKey = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 
+// A score can loop when indistinguishable planets exchange positions.
+// The inverse permutation identifies who makes each crossing on later laps.
+function closingCycles(index, duration, tolerance) {
+  if (index.drifting.length) return null;
+  const groups = new Map();
+  for (const { el, planet } of index.orbits) {
+    const advance = el.omega * duration;
+    const epsilon = Math.min(6e-9, Math.abs(el.omega) * tolerance);
+    if (Math.abs(mod(advance + Math.PI, TAU) - Math.PI) <= epsilon) continue;
+    const rotation = Math.atan2(el.sin, el.cos);
+    const phase = mod(el.phase + (el.e === 0 ? rotation : 0), TAU);
+    const key = JSON.stringify([orbitPathKey(el), Math.sign(el.omega), planet.voiceId, planet.tintId]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ phase, shifted: mod(phase + advance, TAU), planet, epsilon });
+  }
+  const prior = new Map();
+  for (const group of groups.values()) {
+    const starts = [...group].sort((a, b) => a.phase - b.phase);
+    const advanced = [...group].sort((a, b) => a.shifted - b.shifted);
+    const offset = starts.findIndex((_, shift) => advanced.every(({ shifted, epsilon }, i) => {
+      const phase = starts[(i + shift) % starts.length].phase;
+      return Math.abs(mod(shifted - phase + Math.PI, TAU) - Math.PI) <= epsilon;
+    }));
+    if (offset < 0) return null;
+    advanced.forEach(({ planet }, i) => prior.set(starts[(i + offset) % starts.length].planet.id, planet));
+  }
+  const cycles = new Map();
+  for (const id of prior.keys()) {
+    const cycle = [];
+    let planet = prior.get(id);
+    while (planet.id !== id) {
+      cycle.push(planet);
+      planet = prior.get(planet.id);
+    }
+    cycles.set(id, [planet, ...cycle]);
+  }
+  return cycles;
+}
+
 export function verifyScore(scene, score, crossingIndex = createCrossingIndex(scene)) {
   const tick = tickSeconds(score);
   const ticks = loopTicks(score);
   const duration = ticks * tick;
   const tolerance = Math.min(1e-7, tick / 10000);
-  const expected = score.parts.filter(p => !p.muted)
-    .flatMap(p => p.notes.map(note => ({ ...note, partId: p.id })));
+  const tracks = new Map(score.parts.filter(p => !p.muted && p.notes.length).map(part => [part.id, part]));
+  if (scene.strings.some(string => !tracks.has(string.partId))) return null;
+  const expected = [...tracks.values()].flatMap(p => p.notes.map(note => ({ ...note, partId: p.id })));
   const sort = (a, b) => a.step - b.step || a.midi - b.midi || compareKey(a.partId, b.partId);
-  // Canonicalize the seam before comparison. Include a second loop so a layout
-  // that gets the first set of attacks right with a wrong period cannot pass.
-  if (crossingIndex.drifting.length || crossingIndex.orbits.some(({ el }) => {
-    const cycles = duration / el.period;
-    return Math.abs(cycles - Math.round(cycles)) > 1e-9 || cycles < .999999999;
-  })) return null;
-  const actual = crossingsBetween(crossingIndex, 0, 2 * duration - tolerance);
+  const planetCycles = closingCycles(crossingIndex, duration, tolerance);
+  if (!planetCycles) return null;
+  const end = 2 * duration - tolerance;
+  // Bound enumeration for imports with short periods and dense crossings.
+  let count = 0;
+  for (const { period, events } of crossingIndex.stable) {
+    for (const event of events) count += Math.max(0, Math.ceil((end - event.time) / period));
+    if (count > expected.length * 2) return null;
+  }
+  const actual = crossingsBetween(crossingIndex, 0, end);
   const observed = [];
   let maxTimeError = 0;
   for (const event of actual) {
@@ -258,9 +194,10 @@ export function verifyScore(scene, score, crossingIndex = createCrossingIndex(sc
     const error = Math.abs(event.time - step * tick);
     const frequency = stringFrequency(event.string, scene.star);
     const cents = 1200 * Math.log2(frequency / midiFrequency(event.string.midi));
-    if (error > tolerance || Math.abs(cents) > 1e-7) return null;
+    const partId = eventPart(event);
+    if (error > tolerance || Math.abs(cents) > 1e-7 || tracks.get(partId)?.sound !== event.string.sound) return null;
     maxTimeError = Math.max(maxTimeError, error);
-    observed.push({ step, midi: event.string.midi, partId: eventPart(event), event });
+    observed.push({ step, midi: event.string.midi, partId, event });
   }
   const doubled = [...expected, ...expected.map(note => ({ ...note, step: note.step + ticks }))].sort(sort);
   observed.sort(sort);
@@ -268,11 +205,16 @@ export function verifyScore(scene, score, crossingIndex = createCrossingIndex(sc
     const target = doubled[i];
     return hit.step !== target.step || hit.midi !== target.midi || hit.partId !== target.partId;
   })) return null;
-  return {
-    duration,
-    maxTimeError,
-    events: observed.filter(hit => hit.step < ticks).map(({ event, step }) => ({ ...event, time: step * tick })),
-  };
+  const events = observed.filter(hit => hit.step < ticks).map(({ event, step }) => ({ ...event, time: step * tick }));
+  const paths = new Map(crossingIndex.orbits.map(({ planet, el }) => [planet.id, orbitPathKey(el)]));
+  const firstPathByString = new Map();
+  const sharedStrings = new Set();
+  for (const { string, planet } of events) {
+    const path = paths.get(planet.id);
+    if (!firstPathByString.has(string.id)) firstPathByString.set(string.id, path);
+    else if (firstPathByString.get(string.id) !== path) sharedStrings.add(string.id);
+  }
+  return { duration, maxTimeError, planetCycles, events, sharedStrings, crossingIndex };
 }
 
 export function compileScore(score) {
@@ -295,11 +237,22 @@ export function compileScore(score) {
     if (candidate) candidates.push(candidate);
   }
   const shifts = score.layout === 'auto' ? canonShifts(tracks) : null;
-  if (shifts) candidates.push(makeLayout([[tracks[0].period, [tracks[0]]]], tick, { tracks, shifts }));
-  const cost = ({ scene }) => scene.strings.length + scene.planets.length;
+  if (shifts) {
+    const canon = makeLayout([[tracks[0].period, [tracks[0]]]], tick, { tracks, shifts });
+    if (canon) candidates.push(canon);
+  }
+  const baseline = Math.min(...candidates.map(candidate => candidate.scene.strings.length));
+  if (score.layout !== 'single') candidates.push(...resonantLayouts(tracks, ticks, tick));
+  const fewest = Math.min(...candidates.map(candidate => candidate.scene.strings.length));
+  const preferCanon = candidate => candidate.layout === 'canon' && candidate.scene.strings.length <= fewest + 1;
+  const preferLayers = candidate => candidate.rings > 1
+    && candidate.scene.strings.length <= baseline + Math.max(1, Math.floor(baseline * .10));
+  const cost = candidate => candidate.scene.strings.length + .5 * candidate.scene.planets.length;
   candidates.sort((a, b) => {
-    if (score.layout === 'layers' && a.scene.planets.length !== b.scene.planets.length) return b.scene.planets.length - a.scene.planets.length;
-    return cost(a) - cost(b) || a.scene.planets.length - b.scene.planets.length || a.length - b.length;
+    if (score.layout === 'layers' && a.rings !== b.rings) return b.rings - a.rings;
+    if (preferCanon(a) !== preferCanon(b)) return Number(preferCanon(b)) - Number(preferCanon(a));
+    if (preferLayers(a) !== preferLayers(b)) return Number(preferLayers(b)) - Number(preferLayers(a));
+    return cost(a) - cost(b) || (b.longest ?? 1) - (a.longest ?? 1) || b.bridges - a.bridges || a.length - b.length;
   });
   for (const candidate of candidates) {
     const verification = verifyScore(candidate.scene, score);
@@ -314,5 +267,14 @@ export function compileScore(score) {
 export function scoreCrossings(plan, start, end) {
   const output = [];
   repeatCrossings(plan.events, plan.duration, start, end, output);
+  if (plan.planetCycles?.size) {
+    for (const event of output) {
+      const cycle = plan.planetCycles.get(event.planet.id);
+      if (cycle) {
+        const lap = Math.floor(event.time / plan.duration + 1e-9);
+        event.planet = cycle[lap % cycle.length];
+      }
+    }
+  }
   return output;
 }

@@ -1,10 +1,23 @@
 import { clamp } from './orbits.js';
+import { frequencyMidi } from './music.js';
+import { BANK_RATE, PLUCK_BANK } from './pluck-bank.js';
+
+const BANK_URL = './assets/pluck-bank.mp3';
+export const RELEASE_TIME = 4600;
 
 export const VOICINGS = Object.freeze({
-  harp: { attack: .004, decay: 1.48, bright: .108, exponent: .35, cutoff: 10, edge: .30, gain: .93 },
-  'music box': { attack: .0024, decay: 1.78, bright: .129, exponent: .58, cutoff: 18, edge: .41, gain: .84 },
-  felt: { attack: .007, decay: .96, bright: .059, exponent: .14, cutoff: 5, edge: .13, gain: 1 },
+  harp: { attack: .0048, decay: 2.46, bright: .18, exponent: .51, cutoff: 11, edge: .26, gain: .97, body: .24 },
+  'music box': { attack: .0032, decay: 2.65, bright: .24, exponent: .44, cutoff: 14, edge: .34, gain: .83, body: .32 },
+  felt: { attack: .008, decay: 1.62, bright: .10, exponent: .14, cutoff: 5, edge: .14, gain: .86, body: .31 },
 });
+
+function nearestAnchor(frequency, sound) {
+  const midi = frequencyMidi(frequency);
+  const anchors = PLUCK_BANK[sound === 'felt' ? 'harp' : sound];
+  const anchor = anchors.find(([pitch], i) => i === anchors.length - 1 || midi <= (pitch + anchors[i + 1][0]) / 2);
+  const rate = frequency / anchor[1];
+  return rate >= .50 && rate <= 1.53 ? anchor : null;
+}
 
 export function pluckCoefficients(position, count, type, bright = false) {
   const profile = VOICINGS[type];
@@ -27,24 +40,24 @@ export function pluckCoefficients(position, count, type, bright = false) {
 }
 
 function roomImpulse(context) {
-  const seconds = 1.17;
+  const seconds = 1.46;
   const buffer = context.createBuffer(2, Math.ceil(context.sampleRate * seconds), context.sampleRate);
   let seed = 82421;
   const rng = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 2147483648 - 1;
   };
-  const lowpass = 1 - Math.exp(-2 * Math.PI * 3500 / context.sampleRate);
+  const lowpass = 1 - Math.exp(-2 * Math.PI * 2950 / context.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
     const output = buffer.getChannelData(ch);
     let filtered = 0;
     for (let i = 0; i < output.length; i++) {
       const time = i / context.sampleRate;
       filtered += lowpass * (rng() - filtered);
-      const blend = clamp((time - .014) / .034, 0, 1);
-      output[i] = .029 * Math.sqrt(48000 / context.sampleRate) * filtered * Math.exp(-5.8 * time) * blend;
+      const blend = clamp((time - .014) / .050, 0, 1);
+      output[i] = .036 * Math.sqrt(48000 / context.sampleRate) * filtered * Math.exp(-5.1 * time) * blend;
     }
-    for (const [seconds, amplitude] of [[.027, .13], [.045, .10], [.064, .085], [.088, .049]]) {
+    for (const [seconds, amplitude] of [[.022, .145], [.038, .117], [.056, .089], [.082, .060], [.116, .031]]) {
       output[Math.round((seconds + ch * .006) * context.sampleRate)] += amplitude;
     }
   }
@@ -52,37 +65,61 @@ function roomImpulse(context) {
 }
 
 export class HarpAudio {
-  constructor() {
+  constructor(context = null) {
     this.context = null;
     this.waves = new Map();
     this.level = .74;
     this.muted = false;
     this.active = 0;
+    if (context) this.connectOutput(context);
+  }
+
+  preload() {
+    if (this.bankPromise) return this.encoded;
+    this.encoded ??= fetch(BANK_URL).then(response => {
+      if (!response.ok) throw new Error('The pluck recordings are unavailable.');
+      return response.arrayBuffer();
+    }).catch(() => null);
+    return this.encoded;
+  }
+
+  loadBank() {
+    this.bankPromise ??= this.preload().then(async bytes => {
+      if (bytes) this.bank = await this.context.decodeAudioData(bytes);
+      return this.bank ?? null;
+    }).catch(() => null).finally(() => {
+      this.encoded = null;
+      if (!this.bank) this.bankPromise = null;
+    });
+    return this.bankPromise;
+  }
+
+  connectOutput(context) {
+    this.context = context;
+    this.input = context.createGain();
+    this.master = context.createGain();
+    this.master.gain.value = this.muted ? 0 : this.level ** 1.35;
+    this.reverb = context.createConvolver();
+    this.reverb.normalize = false;
+    this.reverb.buffer = roomImpulse(context);
+    const wet = context.createGain();
+    wet.gain.value = .45;
+    const limiter = context.createDynamicsCompressor();
+    limiter.threshold.value = -10;
+    limiter.knee.value = 12;
+    limiter.ratio.value = 5;
+    limiter.attack.value = .008;
+    limiter.release.value = .23;
+    this.input.connect(this.master);
+    this.input.connect(this.reverb).connect(wet).connect(this.master);
+    this.master.connect(limiter).connect(context.destination);
   }
 
   async open() {
     if (!this.context) {
       const Context = window.AudioContext || window.webkitAudioContext;
       if (!Context) throw new Error('This browser does not support Web Audio.');
-      const context = new Context({ latencyHint: 'interactive' });
-      this.context = context;
-      this.input = context.createGain();
-      this.master = context.createGain();
-      this.master.gain.value = this.muted ? 0 : this.level ** 1.35;
-      this.reverb = context.createConvolver();
-      this.reverb.normalize = false;
-      this.reverb.buffer = roomImpulse(context);
-      const wet = context.createGain();
-      wet.gain.value = .30;
-      const limiter = context.createDynamicsCompressor();
-      limiter.threshold.value = -9;
-      limiter.knee.value = 12;
-      limiter.ratio.value = 9;
-      limiter.attack.value = .004;
-      limiter.release.value = .19;
-      this.input.connect(this.master);
-      this.input.connect(this.reverb).connect(wet).connect(this.master);
-      this.master.connect(limiter).connect(context.destination);
+      this.connectOutput(new Context({ latencyHint: 'interactive' }));
     }
     if (this.context.state !== 'running') {
       let timeout;
@@ -93,6 +130,14 @@ export class HarpAudio {
             timeout = setTimeout(() => reject(new Error('Audio output did not start. Check your audio device and try Play again.')), 2600);
           }),
         ]);
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+    if (!this.bank) {
+      let timeout;
+      try {
+        await Promise.race([this.loadBank(), new Promise(resolve => { timeout = setTimeout(resolve, 1400); })]);
       } finally {
         clearTimeout(timeout);
       }
@@ -123,11 +168,12 @@ export class HarpAudio {
     setTimeout(() => bus.disconnect(), 38);
   }
 
-  waveform(position, harmonics, sound, bright) {
+  waveform(position, harmonics, sound, bright, recorded) {
     const x = Math.round(clamp(Math.min(position, 1 - position), .045, .5) * 40) / 40;
-    const key = [x, harmonics, sound, bright].join('/');
+    const key = [x, harmonics, sound, bright, recorded].join('/');
     if (this.waves.has(key)) return this.waves.get(key);
     const real = pluckCoefficients(x, harmonics, sound, bright);
+    if (recorded) real[1] *= .24;
     const wave = this.context.createPeriodicWave(real, new Float32Array(real.length), { disableNormalization: true });
     this.waves.set(key, wave);
     return wave;
@@ -136,22 +182,61 @@ export class HarpAudio {
   note({ frequency, position = .32, sound = 'harp', strength = .8, pan = 0 }, when, bus = this.input) {
     const context = this.context;
     const nyquist = context.sampleRate / 2;
-    if (frequency < 18 || frequency >= nyquist * .88) return false;
+    if (!(frequency >= 18 && frequency < nyquist * .88)) return false;
     const harmonics = clamp(Math.floor(nyquist * .90 / frequency), 1, 24);
     const time = Math.max(context.currentTime + .001, when);
     const profile = VOICINGS[sound];
-    const loudness = clamp(strength, 1e-6, 1) * profile.gain * .235;
+    const loudness = clamp(strength, 1e-6, 1) * profile.gain * .25;
     const register = clamp((440 / frequency) ** .16, .65, 1.42);
-    const off = clamp(profile.decay * register, .28, 2.65);
+    const off = profile.decay * register;
     const panNode = context.createStereoPanner ? context.createStereoPanner() : context.createGain();
     if (panNode.pan) panNode.pan.value = clamp(pan, -.78, .78);
     panNode.connect(bus);
     let voices = 0;
 
+    const finishVoice = (source, ...nodes) => {
+      voices++;
+      this.active++;
+      source.onended = () => {
+        source.disconnect();
+        for (const node of nodes) node.disconnect();
+        this.active--;
+        if (--voices === 0) panNode.disconnect();
+      };
+    };
+
+    const anchor = this.bank && nearestAnchor(frequency, sound);
+    if (anchor) {
+      const [, measured, start, frames] = anchor;
+      const source = context.createBufferSource();
+      const tone = context.createBiquadFilter();
+      const envelope = context.createGain();
+      const rate = frequency / measured;
+      const duration = frames / BANK_RATE / rate;
+      const edge = 1 - 2 * clamp(Math.min(position, 1 - position), .045, .5);
+      const brilliance = Math.sqrt(clamp(strength, 0, 1));
+      source.buffer = this.bank;
+      source.playbackRate.value = rate;
+      tone.type = 'lowpass';
+      tone.Q.value = .18;
+      const focus = sound === 'felt' ? 2.2 + edge : 5 + 9 * edge + 5 * brilliance;
+      const cutoff = Math.min(nyquist * .85, Math.max(sound === 'felt' ? 320 : 700, frequency * focus));
+      tone.frequency.setValueAtTime(cutoff, time);
+      tone.frequency.setTargetAtTime(cutoff * (sound === 'felt' ? .64 : .75), time + .012, .19);
+      const gain = envelope.gain;
+      const level = loudness * (sound === 'music box' ? 1.42 : 1.58);
+      gain.value = level;
+      if (sound === 'felt') gain.setTargetAtTime(level * .12, time + .10, .48 * register);
+      source.connect(tone).connect(envelope).connect(panNode);
+      source.start(time, start / BANK_RATE);
+      source.stop(time + duration);
+      finishVoice(source, tone, envelope);
+    }
+
     const modalVoice = (bright, end, amount) => {
       const oscillator = context.createOscillator();
       const envelope = context.createGain();
-      const wave = this.waveform(position, harmonics, sound, bright);
+      const wave = this.waveform(position, harmonics, sound, bright, Boolean(anchor));
       oscillator.setPeriodicWave(wave);
       oscillator.frequency.setValueAtTime(frequency, time);
       oscillator.connect(envelope).connect(panNode);
@@ -159,25 +244,21 @@ export class HarpAudio {
       gain.setValueAtTime(.000001, time);
       gain.linearRampToValueAtTime(amount, time + profile.attack);
       if (!bright) {
-        gain.exponentialRampToValueAtTime(amount * .37, time + off * .24);
+        gain.exponentialRampToValueAtTime(amount * .51, time + off * .20);
+        gain.exponentialRampToValueAtTime(amount * .13, time + off * .55);
       }
-      gain.exponentialRampToValueAtTime(.000008, time + end);
+      gain.exponentialRampToValueAtTime(Math.min(amount * .005, .000008), time + end);
       oscillator.start(time);
       oscillator.stop(time + end + .004);
-      voices++;
-      this.active++;
-      oscillator.onended = () => {
-        oscillator.disconnect();
-        envelope.disconnect();
-        this.active--;
-        if (--voices === 0) panNode.disconnect();
-      };
+      finishVoice(oscillator, envelope);
     };
 
-    modalVoice(false, off, loudness * (1 - .28 * profile.edge));
-    // In an unusually dense cluster keep all fundamentals and lighten only the transient layer.
-    if (this.active < 180 && harmonics > 1) {
-      modalVoice(true, profile.bright * register, loudness * profile.edge);
+    // Preserve every fundamental under load, dropping only supplemental layers.
+    if (!anchor || this.active < 180) {
+      modalVoice(false, off, loudness * (anchor ? profile.body : 1 - .26 * profile.edge));
+      if (!anchor && this.active < 180 && harmonics > 1) {
+        modalVoice(true, profile.bright * register, loudness * profile.edge);
+      }
     }
     return true;
   }

@@ -1,4 +1,4 @@
-import { arrangeTune } from './arrangement.js';
+import { arrangeTune, repeatPhrase } from './arrangement.js';
 
 const carolBookPage = page => 'https://www.pghardy.net/tunebooks/pgh_xmas_tunebook.pdf#page=' + page;
 
@@ -7,20 +7,61 @@ const arrangements = [
     id: "shchedryk",
     title: "Shchedryk (Carol of the Bells)",
     credit: "Mykola Leontovych",
-    description: "The Ukrainian bell motif over a descending bass and a rising harp line.",
+    description: "The four-note bell motif and two answering lines turn at different rates over a descending bass.",
     source: "https://imslp.org/wiki/Carol_of_the_Bells_(Leontovych,_Mykola)",
     meter: "3/4",
     division: 2,
     bpm: 136,
-    melody: `C5 B4:1/2 C5:1/2 A4 | C5 B4:1/2 C5:1/2 A4 | C5 B4:1/2 C5:1/2 A4 | C5 B4:1/2 C5:1/2 A4 |
-      E5 D5:1/2 E5:1/2 C5 | E5 D5:1/2 E5:1/2 C5 | C5 B4:1/2 C5:1/2 A4 | C5 B4:1/2 C5:1/2 A4`,
+    melody: repeatPhrase("C5 B4:1/2 C5:1/2 A4", 8),
     bars: 8,
     leadName: "Bells",
     supportName: "Ground",
-    harmony: "Am C/G F E Am C Dm Am",
-    pattern: "drone",
-    counter: { name: "Upper harp", volume: 0.43, notes: "_:6 | E5:2 G5 | A5:2 B5 | C6:3 | G5:2 E5 | F5:3 | E5:2 _:1" },
+    harmony: "Am C/G F E Am C Dm E:Am",
+    pattern: "stride",
+    counter: { name: "Answer bells", sound: "music box", volume: .46, notes: repeatPhrase("C5:3 | E5:2 G5", 4) },
     supportLevel: 0.63,
+    voices: [{ id: "descant", name: "Descant", sound: "music box", volume: .41,
+      notes: repeatPhrase("C5 E5 G5 | A5:2 B5 | C6:3 | G5:2 E5", 2) }],
+  },
+  {
+    id: "hallelujah-chorus",
+    title: "Hallelujah Chorus",
+    credit: "George Frideric Handel · Messiah",
+    description: "The opening calls and final cadence, arranged in four parts from Handel’s choral score.",
+    source: "https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=459",
+    meter: "4/4",
+    division: 4,
+    bpm: 112,
+    bars: 8,
+    leadName: "Soprano",
+    leadSound: "harp",
+    melody: `D5:3/2 A4:1/2 B4:1/2 A4:1/2 _ | D5:3/2 A4:1/2 B4:1/2 A4:1/2 _:1/2 D5:1/4 D5:1/4 |
+      D5:1/2 D5:1/2 _:1/2 D5:1/4 D5:1/4 D5:1/2 D5:1/2 _:1/2 D5:1/2 | C#5:1/2 D5 C#5:1/2 D5 _ |
+      D5:1/2 D5:1/2 _:1/2 D5:1/4 D5:1/4 D5:1/2 D5:1/2 _:1/2 D5:1/4 D5:1/4 | D5:1/2 D5:1/2 _:2 D5 |
+      D5:3 D5 | D5:4`,
+    voices: [
+      {
+        id: "alto", name: "Alto", volume: 0.63,
+        notes: `A4:3/2 A4:1/2 G4:1/2 F#4:1/2 _ | A4:3/2 A4:1/2 G4:1/2 F#4:1/2 _:1/2 A4:1/4 A4:1/4 |
+          B4:1/2 A4:1/2 _:1/2 A4:1/4 A4:1/4 B4:1/2 A4:1/2 _:1/2 A4:1/2 | G4:1/2 F#4:1/2 E4:1/2 E4:1/2 F#4 _ |
+          B4:1/2 A4:1/2 _:1/2 A4:1/4 A4:1/4 B4:1/2 A4:1/2 _:1/2 A4:1/4 A4:1/4 | B4:1/2 A4:1/2 _ _ F#4 |
+          G4:3 G4 | F#4:4`,
+      },
+      {
+        id: "tenor", name: "Tenor", volume: 0.56,
+        notes: `F#4:3/2 D4:1/2 D4:1/2 D4:1/2 _ | F#4:3/2 D4:1/2 D4:1/2 D4:1/2 _:1/2 D4:1/4 D4:1/4 |
+          G4:1/2 F#4:1/2 _:1/2 D4:1/4 D4:1/4 G4:1/2 F#4:1/2 _:1/2 D4:1/2 | E4:1/2 A3 A3:1/2 A3 _ |
+          G4:1/2 F#4:1/2 _:1/2 D4:1/4 D4:1/4 G4:1/2 F#4:1/2 _:1/2 D4:1/4 D4:1/4 | G4:1/2 F#4:1/2 _ _ A3 |
+          B3:3 B3 | A3:4`,
+      },
+      {
+        id: "bass", name: "Bass", volume: 0.67,
+        notes: `D3:3/2 F#3:1/2 G3:1/2 D3:1/2 _ | D3:3/2 F#3:1/2 G3:1/2 D3:1/2 _:1/2 F#3:1/4 F#3:1/4 |
+          G3:1/2 D3:1/2 _:1/2 F#3:1/4 F#3:1/4 G3:1/2 D3:1/2 _:1/2 F#3:1/2 | E3:1/2 D3:1/2 A3:1/2 A3:1/2 D3 _ |
+          G3:1/2 D3:1/2 _:1/2 F#3:1/4 F#3:1/4 G3:1/2 D3:1/2 _:1/2 F#3:1/4 F#3:1/4 | G3:1/2 D3:1/2 _ _ D3 |
+          G3:3 G3 | D3:4`,
+      },
+    ],
   },
   {
     id: "sugar-plum-fairy",
@@ -75,7 +116,7 @@ const arrangements = [
     id: "riu-riu-chiu",
     title: "Ríu Ríu Chíu",
     credit: "Cancionero de Uppsala, 1556",
-    description: "The refrain from a Spanish villancico over a fast open-fifth pulse.",
+    description: "The Renaissance refrain keeps its dance pulse over a recurring D–A fifth and low cadence notes.",
     source: "https://s9.imslp.org/files/imglnks/usimg/6/66/IMSLP252922-PMLP304835-46_riu_riu_chiu.pdf#page=1",
     meter: "4/4",
     division: 2,
@@ -84,15 +125,16 @@ const arrangements = [
     bars: 13,
     leadSound: "harp",
     harmony: "D5 D5 G5 A5 D5 D5 G5 A5 D5 D5:A5 D5 G5 A5:D5",
-    pattern: "dance",
+    pattern: "pulse",
     supportName: "Open fifths",
     supportSound: "harp",
+    counter: { name: "Running fifth", volume: .55, notes: repeatPhrase("_ D3 _ A3", 13) },
   },
   {
     id: "patapan",
     title: "Patapan",
     credit: "Bernard de La Monnoye",
-    description: "A Burgundian pipe-and-drum carol with a spare, rhythmic bass.",
+    description: "The Burgundian pipe-and-drum tune over a recurring G–D drone and a short cadence on the bass.",
     source: "https://www.mobilehymns.org/PDF/Pat_A_Pan.pdf",
     meter: "4/4",
     division: 2,
@@ -103,9 +145,10 @@ const arrangements = [
       G4:4`,
     bars: 13,
     harmony: "G5 G5 Gm:D7 Gm D7 D7:Gm Gm Gm D7 D7:Gm Gm Gm:D7 Gm",
-    pattern: "march",
+    pattern: "pulse",
     leadSound: "harp",
     supportName: "Drum pulse",
+    counter: { name: "Drone", sound: "harp", volume: .48, notes: repeatPhrase("G3:2 D4:2", 13) },
   },
   {
     id: "personent-hodie",
@@ -127,7 +170,7 @@ const arrangements = [
     id: "fum-fum-fum",
     title: "Fum Fum Fum",
     credit: "Traditional Catalan carol",
-    description: "A quick Catalan dance with clipped repeated notes and a plucked bass.",
+    description: "The Catalan dance over a repeating E pulse and short A-minor cadence figures.",
     source: "https://www.llucanes.cat/wp-content/uploads/2021/12/Annex-2-Cancons-de-Nadal-al-Llucanes.pdf#page=6",
     meter: "4/4",
     division: 4,
@@ -135,8 +178,9 @@ const arrangements = [
     melody: `A4:.75 G#4:.25 A4:.5 C5:.5 B4:.5 A4:.5 G#4:.5 E4:.5 A4:.5 _:.5 G#4 A4:1.5 _:.5 | A4:.75 G#4:.25 A4:.5 C5:.5 B4:.5 A4:.5 G#4:.5 E4:.5 A4:.5 _:.5 G#4 A4 _:.5 G4:.25 G4:.25 | C5:.5 C5:.5 B4:.5 B4:.5 C5:.5 C5:.5 B4:.5 B4:.5 C5:.5 C5:.5 B4:.5 B4:.5 C5:1.5 B4:.25 C5:.25 D5:.75 C5:.25 B4:.75 A4:.25 G#4:.5 E4:.5 A4:.5 G#4:.5 A4:.5 C5:.5 B4:.5 A4:.5 G#4:.5 E4:.5 A4:.5 _:.5 G#4 A4 _:.5 G4:.25 G4:.25 | C5:.5 C5:.5 B4:.5 B4:.5 C5:.5 C5:.5 B4:.5 B4:.5 C5:.5 C5:.5 B4:.5 B4:.5 C5:1.5 B4:.25 C5:.25 D5:.75 C5:.25 B4:.75 A4:.25 G#4:.5 E4:.5 A4:.5 G#4:.5 A4:.5 C5:.5 B4:.5 A4:.5 G#4:.5 E4:.5 A4:.5 _:.5 G#4 A4 _ _:2`,
     bars: 14,
     harmony: "Am:E Am:E Am:E Am:E Am:C Am:C Dm:E Am:E Am:E Am:C Am:C Dm:E Am:E Am:E",
-    pattern: "dance",
+    pattern: "pulse",
     leadSound: "harp",
+    counter: { name: "Dance pulse", sound: "felt", volume: .44, notes: repeatPhrase("E3 _:1/2 E3:1/2", 28) },
   },
   {
     id: "christmas-is-coming",
@@ -308,7 +352,7 @@ const arrangements = [
     id: "we-three-kings",
     title: "We Three Kings",
     credit: "John Henry Hopkins Jr.",
-    description: "The minor verse gives way to a major-key refrain, with offbeat plucks.",
+    description: "The minor verse and major refrain share a lilting B pedal while the low roots change.",
     source: carolBookPage(20),
     meter: "6/8",
     division: 3,
@@ -319,7 +363,8 @@ const arrangements = [
       G4 G4:1/2 A4 B4:1/2 | C5 B4:1/2 A4 B4:1/2 | G4 G4:1/2 G4 D4:1/2 | G4 E4:1/2 G4:3/2`,
     bars: 16,
     harmony: "Em B:Em Em B:Em G D:G Am:B Em G C:G G C:G G C:D G:D G",
-    pattern: "dance",
+    pattern: "pulse",
+    counter: { name: "Processional pedal", sound: "harp", volume: .41, notes: repeatPhrase("B2:3/2 B3:3/2", 16) },
   },
   {
     id: "greensleeves",
@@ -547,7 +592,7 @@ const arrangements = [
     id: "deck-the-halls",
     title: "Deck the Halls",
     credit: "Traditional Welsh tune · Nos Galan",
-    description: "The Welsh dance tune with a bouncy bass and a brighter middle strain.",
+    description: "The Welsh dance tune over a repeating dominant bell and a light stride bass.",
     source: carolBookPage(6),
     meter: "4/4",
     division: 2,
@@ -557,7 +602,8 @@ const arrangements = [
       A4:3/2 G4:1/2 F#4 E4 | D4 E4 F#4 D4 | B4:1/2 B4:1/2 B4:1/2 B4:1/2 A4:3/2 G4:1/2 | F#4 E4 D4:2`,
     bars: 12,
     harmony: "D D A D A D Bm:D A D D G:D D",
-    pattern: "dance",
+    pattern: "stride",
+    counter: { name: "Offbeat bells", sound: "music box", volume: .38, notes: repeatPhrase("_ A4", 24) },
   },
   {
     id: "jingle-bells",
@@ -670,7 +716,7 @@ const arrangements = [
     id: "rocking-carol",
     title: "Rocking Carol",
     credit: "Traditional Czech carol",
-    description: "A Czech cradle song with a softly plucked lower part.",
+    description: "The Czech lullaby rocks over two recurring notes and a few low harmonic turns.",
     source: carolBookPage(17),
     meter: "4/4",
     division: 2,
@@ -681,8 +727,9 @@ const arrangements = [
       A4 A4:1/2 F#4:1/2 G4:2`,
     bars: 13,
     harmony: "G A:D A:D C G:D G D G D G A:D C G:D",
-    pattern: "arpeggio",
+    pattern: "pulse",
     leadSound: "harp",
+    counter: { name: "Rocking fifth", sound: "harp", volume: .43, notes: repeatPhrase("G3:2 D4:2", 13) },
   },
   {
     id: "joy-to-the-world",

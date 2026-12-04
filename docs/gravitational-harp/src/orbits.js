@@ -3,6 +3,7 @@ export const DEG = Math.PI / 180;
 export const AU = 149_597_870_700;
 export const SUN_GM = 1.3271244e20;
 export const KEPLER_YEAR = TAU * Math.sqrt(AU ** 3 / SUN_GM);
+export const MAX_YEAR_SECONDS = 180;
 export const SPIRAL_LIMITS = Object.freeze([0.055, 8]);
 const GEOMETRY_EPS = 2e-12;
 
@@ -42,7 +43,7 @@ export function eccentricAnomaly(mean, e) {
 
 export function elements(planet, star) {
   const e = planet.kind === 'ellipse' ? planet.e : 0;
-  const rotation = planet.kind === 'ellipse' ? planet.rotation * DEG : 0;
+  const rotation = planet.kind === 'ellipse' ? wrapDegrees(planet.rotation) * DEG : 0;
   const rate = planet.kind === 'spiral' ? planet.drift : 0;
   const expiry = rate === 0 ? Infinity
     : Math.log(SPIRAL_LIMITS[rate > 0 ? 1 : 0] / planet.a) / rate;
@@ -53,6 +54,10 @@ export function elements(planet, star) {
     phase: planet.phase * DEG, omega: planet.direction * motion,
     period: TAU / motion, rate, expiry,
   };
+}
+
+export function orbitPathKey({ a, e, sin, cos }) {
+  return [a, e, e ? Math.atan2(sin, cos) : 0].join('/');
 }
 
 export function ellipsePoint(el, anomaly) {
@@ -251,8 +256,13 @@ export function createCrossingIndex(scene) {
       drifting.push({ planet, el, candidates, density });
       continue;
     }
-    const events = scene.strings.flatMap(string =>
-      ellipseCrossings(el, string).map(hit => ({ time: hit.start, u: hit.u, string, planet })));
+    const min = el.a * (1 - el.e) - GEOMETRY_EPS;
+    const max = el.a * (1 + el.e) + GEOMETRY_EPS;
+    const events = [];
+    for (const { string, extent } of segments) {
+      if (extent.max < min || extent.min > max) continue;
+      for (const hit of ellipseCrossings(el, string)) events.push({ time: hit.start, u: hit.u, string, planet });
+    }
     events.sort((a, b) => a.time - b.time);
     if (events.length) stable.push({ period: el.period, events });
   }

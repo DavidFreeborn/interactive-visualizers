@@ -1,6 +1,7 @@
 import { crossingsBetween, createCrossingIndex, nextStableCrossing, lowerBound, mod } from './orbits.js';
 import { eventPart, scoreCrossings } from './compiler.js';
 import { stringFrequency } from './music.js';
+import { RELEASE_TIME } from './audio.js';
 
 const LOOKAHEAD = .20;
 const INTERVAL = 24;
@@ -15,6 +16,8 @@ export class Transport {
     this.pending = false;
     this.version = 0;
     this.position = 0;
+    this.endTime = Infinity;
+    this.finished = false;
     this.recent = [];
     this.stepped = false;
   }
@@ -23,12 +26,14 @@ export class Transport {
     this.pause();
     this.scene = scene;
     this.plan = plan;
-    this.index = createCrossingIndex(scene);
+    this.index = plan?.crossingIndex ?? createCrossingIndex(scene);
     this.rateLimit = plan ? Infinity : 360 / Math.max(1, this.index.density);
     this.stepped = false;
     const voices = scene.voices ?? score?.parts ?? [];
     this.parts = new Map(voices.map((part, index) => [part.id, { ...part, index, count: voices.length }]));
     this.position = plan ? Math.min(position, plan.duration) : position;
+    this.endTime = plan?.duration ?? Infinity;
+    this.finished = Boolean(plan && this.position === this.endTime);
     this.recent = [];
     this.onState();
   }
@@ -41,18 +46,24 @@ export class Transport {
     if (!this.running) return this.position;
     const elapsed = Math.max(0, this.audio.context.currentTime - this.anchorClock);
     const absolute = this.position + elapsed * this.playbackRate;
-    return this.plan && !this.loop ? Math.min(absolute, this.plan.duration) : absolute;
+    return this.loop ? absolute : Math.min(absolute, this.endTime);
   }
 
   get visibleTime() {
     if (!this.plan) return this.time;
     const time = this.time;
-    if ((!this.running || !this.loop) && time === this.plan.duration) return time;
-    return mod(time, this.plan.duration);
+    if (this.finished || !this.loop && time === this.endTime) return this.plan.duration;
+    const phase = mod(time, this.plan.duration);
+    return this.plan.duration - phase < 1e-8 ? 0 : phase;
   }
 
-  // Compiled orbits return to phase at the loop boundary.
-  get renderTime() { return this.visibleTime; }
+  // The ruler wraps with the score. A planet continues around its own orbit.
+  get renderTime() { return this.time; }
+
+  cycleEnd(time) {
+    const duration = this.plan?.duration;
+    return duration ? (Math.floor(time / duration + 1e-9) + 1) * duration : Infinity;
+  }
 
   crossings(from, to) {
     return this.plan ? scoreCrossings(this.plan, from, to) : crossingsBetween(this.index, from, to);
@@ -82,10 +93,12 @@ export class Transport {
     }
   }
 
-  beginAt(position) {
+  beginAt(position, endTime = this.cycleEnd(position)) {
     this.audio.closeBus(this.bus);
     this.bus = this.audio.makeBus();
     this.position = position;
+    this.endTime = endTime;
+    this.finished = false;
     this.anchorClock = this.audio.context.currentTime + .052;
     this.cursor = position;
     this.recent = [];
@@ -99,8 +112,7 @@ export class Transport {
     try {
       await this.audio.open();
       if (version !== this.version) return;
-      const from = this.plan && this.position >= this.plan.duration ? 0 : this.position;
-      this.beginAt(from);
+      this.beginAt(this.finished ? 0 : this.position);
       this.running = true;
       this.timer = setInterval(() => this.pump(), INTERVAL);
       this.pump();
@@ -120,12 +132,13 @@ export class Transport {
       if (pending) this.onState();
       return;
     }
-    this.position = this.visibleTime;
+    this.position = this.time;
+    this.finished = !this.loop && this.position === this.endTime;
     this.running = false;
     clearInterval(this.timer);
     if (ring && this.bus) {
       const bus = this.bus;
-      setTimeout(() => this.audio.closeBus(bus), 2800);
+      setTimeout(() => this.audio.closeBus(bus), RELEASE_TIME);
     } else {
       this.audio.closeBus(this.bus);
     }
@@ -136,25 +149,29 @@ export class Transport {
   seek(position) {
     this.stepped = false;
     const time = Math.max(0, this.plan ? Math.min(position, this.plan.duration) : position);
-    if (this.running) this.beginAt(time === this.plan?.duration && this.loop ? 0 : time);
+    const end = this.plan?.duration ?? Infinity;
+    if (this.running) this.beginAt(time === end && this.loop ? 0 : time, end);
     else {
       this.position = time;
+      this.endTime = end;
+      this.finished = time === end;
       this.recent = [];
     }
     this.onState();
   }
 
   setRate(rate) {
-    const position = this.visibleTime;
+    const position = this.time;
     this.rate = rate;
-    if (this.running) this.beginAt(position);
+    if (this.running) this.beginAt(position, this.endTime);
     this.onState();
   }
 
   setLoop(loop) {
-    const position = this.visibleTime;
+    const position = this.time;
     this.loop = loop;
     if (this.running) this.beginAt(position);
+    else if (!this.finished) this.endTime = this.cycleEnd(position);
     this.onState();
   }
 
@@ -162,13 +179,13 @@ export class Transport {
     if (!this.running) return;
     const now = this.audio.context.currentTime;
     const time = this.time;
-    if (this.plan && !this.loop && time >= this.plan.duration) {
+    if (!this.loop && time >= this.endTime) {
       this.pause({ ring: true });
       return;
     }
     const rate = this.playbackRate;
     const until = this.position + Math.max(0, now + LOOKAHEAD - this.anchorClock) * rate;
-    const limit = this.plan && !this.loop ? Math.min(until, this.plan.duration) : until;
+    const limit = this.loop ? until : Math.min(until, this.endTime);
     // After a stalled main thread, skip stale attacks rather than dumping them into one chord.
     const from = Math.max(this.cursor, time - .055 * rate);
     const hits = this.crossings(from, limit).filter(event => !this.isQuiet(event));
@@ -191,7 +208,7 @@ export class Transport {
     const from = position + (position === 0 && !this.stepped ? 0 : 1e-8);
     let hits = [];
     if (this.plan) {
-      hits = this.crossings(from, this.loop ? from + this.plan.duration + .001 : this.plan.duration);
+      hits = this.crossings(from, this.loop ? from + this.plan.duration + .001 : this.endTime);
     } else {
       const stable = nextStableCrossing(this.index, from);
       if (this.index.drifting.length) {
@@ -207,8 +224,12 @@ export class Transport {
     }
     if (!hits.length) return [];
     const next = hits[0].time;
-    this.seek(this.plan ? mod(next, this.plan.duration) : next);
+    this.position = next;
+    this.endTime = this.cycleEnd(next);
+    this.finished = false;
+    this.recent = [];
     this.stepped = true;
+    this.onState();
     const group = hits.filter(event => Math.abs(event.time - next) < 1e-8 && !this.isQuiet(event));
     const version = this.version;
     const context = await this.audio.open();

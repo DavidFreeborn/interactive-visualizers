@@ -1,4 +1,4 @@
-import { arrangeTune } from './arrangement.js';
+import { arrangeTune, repeatPhrase } from './arrangement.js';
 
 const nutcracker = 'https://imslp.org/wiki/The_Nutcracker_(ballet),_Op.71_(Tchaikovsky,_Pyotr)';
 const carolBookPage = page => 'https://www.pghardy.net/tunebooks/pgh_xmas_tunebook.pdf#page=' + page;
@@ -60,7 +60,7 @@ const arrangements = [
     id: 'up-on-the-housetop',
     title: 'Up on the Housetop',
     credit: 'Benjamin Russell Hanby',
-    description: 'A bright gallop with little descending bell answers.',
+    description: 'A bright gallop with a stripped-back stride bass and descending roof-bell answers.',
     source: 'https://www.dulcimer.net/wp-content/uploads/2017/04/up_on_the_house_top.pdf',
     bpm: 149,
     bars: 16,
@@ -69,7 +69,7 @@ const arrangements = [
       C5 C5 E5:2 | D5 D5:.5 D5:.5 B4:2 | A4 C5 C5:2 | B4 D5:.5 D5:.5 G4 B4 |
       D5 D5:.5 E5:.5 D5 B4 | C5 D5 E5 _ | D5 D5:.5 E5:.5 D5:.5 D5:.5 B4 | A4 D5 G4 _`,
     harmony: 'G G C:G D7 G G C:G D7:G C G/B Am G G7 C G D7:G',
-    pattern: 'dance',
+    pattern: 'stride',
     counter: {
       name: 'Roof bells',
       volume: .33,
@@ -186,7 +186,7 @@ const arrangements = [
     id: 'go-tell-it',
     title: 'Go Tell It on the Mountain',
     credit: 'Traditional African American spiritual',
-    description: 'A bluesy plucked setting, with a strong refrain and a springing backbeat.',
+    description: 'A repeating bass figure and syncopated harp chords give the spiritual a springing backbeat.',
     source: carolBookPage(8),
     bpm: 153,
     division: 4,
@@ -198,13 +198,13 @@ const arrangements = [
       B4 D5 D5 E5 | D5 B4:2 G4 | A4 A4 G4 A4 | B4:3 G4 |
       B4 D5 D5 E5 | D5 B4:2 G4 | A4 A4 G4 E4 | D4:2 C5:2`,
     counter: {
-      name: 'Bass walk',
+      name: 'Rocking bass',
       sound: 'felt',
       volume: .67,
-      notes: `G2 B2 D3 E3 | G2 B2 D3 C3 | D3 A2 C3 F#3 | G2 B2 D3 F3 |
-        G2 B2 D3 E3 | G2 D3 E3 G3 | G2 B2 D3 F#3 | G2 D3 B2 A2 |
-        G2 B2 D3 E3 | G2 D3 B2 C3 | D3 C3 A2 F#2 | G2 B2 D3 G3 |
-        G2 B2 D3 E3 | G2 D3 B2 C3 | A2 C3 D3 E3 | D3 A2 C3 F#2`,
+      notes: `G2:2 D3:2 | G2:2 D3:2 | D3:2 A2:2 | G2:2 D3:2 |
+        G2:2 D3:2 | G2:2 D3:2 | D3:2 A2:2 | G2:2 D3:2 |
+        G2:2 D3:2 | G2:2 D3:2 | D3:2 A2:2 | G2:2 D3:2 |
+        G2:2 D3:2 | G2:2 D3:2 | A2:2 E3:2 | D3:2 A2:2`,
     },
     harmony: 'G G D7 G G G G:D7 G G G D7 G G G Am D7',
     pattern: 'backbeat',
@@ -238,7 +238,7 @@ const arrangements = [
     id: 'gloucestershire-wassail',
     title: 'Gloucestershire Wassail',
     credit: 'Traditional English wassail',
-    description: 'A brisk three-beat wassail with a low drone and plucked offbeats.',
+    description: 'A brisk three-beat wassail with a recurring A drone and a few changing bass notes.',
     source: 'https://glostrad.com/wassail-song-coll-vaughan-williams/',
     bpm: 186,
     meter: '3/4',
@@ -249,10 +249,11 @@ const arrangements = [
       F#5:.5 E5:.5 D5:.5 E5:.5 F#5:.5 G5:.5 | A5:2 A5:.5 G5:.5 | F#5 D5 F#5 | E5:2 D5:.5 E5:.5 |
       F#5:2 E5:.5 F#5:.5 | G5:2 F#5 | E5 D5 C#5 | D5:2`,
     harmony: 'D D A7 D Em A7 D A7 D A7 D A7 D G A7 D',
-    pattern: 'waltz',
+    pattern: 'pulse',
     leadSound: 'harp',
     supportName: 'Wassail bass',
     supportLevel: .66,
+    counter: { name: 'Wassail drone', sound: 'harp', volume: .43, notes: repeatPhrase('_ A3:2', 16) },
   },
   {
     id: 'kling-glockchen',
@@ -297,7 +298,7 @@ const arrangements = [
     id: 'sweet-chiming-bells',
     title: 'Sweet Chiming Bells',
     credit: 'Traditional Sheffield carol',
-    description: 'A pub-carol chorus that builds from repeated calls to a ringing final answer.',
+    description: 'A Sheffield pub-carol chorus with a two-bar peal over a lighter bass.',
     source: carolBookPage(19),
     bpm: 157,
     bars: 14,
@@ -306,13 +307,12 @@ const arrangements = [
       B4 D5 C5 E5 | D5 G5 E5 C5 | B4:2 A4:2 | G4:3 G4:.5 A4:.5 |
       B4 D5 C5 E5 | D5 G5 E5 C5 | B4:2 A4:2 | G4:3`,
     harmony: 'G Am:G D G Am:G D7 G:C G:C G:D G G:C G:C G:D G',
-    pattern: 'dance',
+    pattern: 'pulse',
     counter: {
       name: 'High bells',
       sound: 'music box',
       volume: .38,
-      notes: `_:8 | _:8 | _:8 | G5:2 C6:2 | D6:2 E6:2 | G5:2 F#5:2 | G5:4 |
-        G5:2 C6:2 | D6:2 E6:2 | G5:2 F#5:2 | G5:4`,
+      notes: repeatPhrase('D5:2 G5:2 | D5:2 B5:2', 7),
     },
   },
   {

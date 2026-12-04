@@ -1,4 +1,4 @@
-import { TAU, clamp, elements, ellipsePoint, orbitPosition, segmentGeometry } from './orbits.js';
+import { TAU, clamp, elements, ellipsePoint, orbitPosition, orbitPathKey, segmentGeometry } from './orbits.js';
 import { PART_COLOURS, pitchInfo } from './music.js';
 import { eventPart } from './compiler.js';
 
@@ -87,9 +87,13 @@ export class OrbitalStage {
     this.backgroundDirty = true;
   }
 
-  setScene(scene, score, { fit = false, moving = false } = {}) {
+  setScene(scene, score, { fit = false, moving = false, sharedStrings = null } = {}) {
     this.scene = scene;
     this.paths = scene.planets.map(planet => ({ planet, el: elements(planet, scene.star) }));
+    const fixed = this.paths.filter(({ el }) => el.rate === 0);
+    this.fixedPaths = [...new Map(fixed.map(({ el }) => [orbitPathKey(el), el])).values()];
+    this.orbitCount = this.fixedPaths.length + this.paths.length - fixed.length;
+    this.sharedStrings = sharedStrings;
     this.parts = new Map((scene.voices ?? score?.parts ?? []).map((part, index) => [part.id, PART_COLOURS[index]]));
     this.geometryDirty = true;
     if (fit || !this.hasFit) this.fit();
@@ -225,8 +229,7 @@ export class OrbitalStage {
     const { width, height, dpr, scale } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    for (const { el } of this.paths) {
-      if (el.rate !== 0) continue;
+    for (const el of this.fixedPaths) {
       const center = this.point(ellipsePoint(el, Math.PI / 2));
       const cx = center.x + el.b * el.sin * scale;
       const cy = center.y + el.b * el.cos * scale;
@@ -238,7 +241,9 @@ export class OrbitalStage {
     }
     const opacity = this.scene.strings.length > 70 ? .26 : this.scene.strings.length > 37 ? .40 : .54;
     for (const string of this.scene.strings) {
-      this.line(ctx, string, { intensity: opacity, width: .55 + Math.min(string.diameter, 1.8) * .42, anchor: .48 });
+      const shared = this.sharedStrings?.has(string.id);
+      this.line(ctx, string, { intensity: shared ? Math.min(.78, opacity + .21) : opacity,
+        width: (shared ? .94 : .55) + Math.min(string.diameter, 1.8) * .42, anchor: shared ? .64 : .48 });
     }
     // The physical star is represented by a marker. Its visual radius is not an AU measurement.
     const { cx, cy } = this;

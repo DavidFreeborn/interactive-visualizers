@@ -1,7 +1,7 @@
 import { METERS, MIDI_MIN, MIDI_MAX, SOUNDS, MAX_PLANETS, MAX_STRINGS,
   parseNote, noteLabel, pitchInfo, stringLength, TENSION_MIN, TENSION_MAX } from './music.js';
 import { ORBIT_KINDS, DIVISIONS } from './project.js';
-import { elements, periodAt } from './orbits.js';
+import { MAX_YEAR_SECONDS, elements, periodAt } from './orbits.js';
 import { button, node, numberInput, textInput, field, grid, select, toggle, paragraph, replaceKeepingFocus } from './ui.js';
 
 const format = (value, places = 2) => new Intl.NumberFormat('en-GB', { maximumFractionDigits: places }).format(value);
@@ -99,7 +99,7 @@ export function renderOrbits(container, scene, section, selection, actions) {
     const { mass, yearSeconds, metresPerUnit } = scene.star;
     replaceKeepingFocus(container, [tabs,
       grid(labelledNumber('Mass (M☉)', 'star-mass', mass, value => actions.star({ mass: value }), .05, 30),
-        labelledNumber('Reference year (s)', 'star-year', yearSeconds, value => actions.star({ yearSeconds: value }), .001, 180),
+        labelledNumber('Reference year (s)', 'star-year', yearSeconds, value => actions.star({ yearSeconds: value }), .001, MAX_YEAR_SECONDS),
         labelledNumber('Acoustic scale (m per AU)', 'string-scale', metresPerUnit, value => actions.star({ metresPerUnit: value }), .001, 6, 'any', true)),
       paragraph('The reference year sets the time compression. The acoustic scale sets the length used to tune strings.', 'notice'),
       button('New empty system', 'action', actions.emptySystem, { id: 'new-system' }),

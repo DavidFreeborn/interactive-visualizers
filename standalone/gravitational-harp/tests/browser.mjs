@@ -6,10 +6,11 @@ import { chromium, firefox, webkit } from 'playwright-core';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { elements, orbitPosition } from '../../../docs/gravitational-harp/src/orbits.js';
-import { orbitStudy, readProject } from '../../../docs/gravitational-harp/src/project.js';
+import { orbitStudy, projectForScore, readProject } from '../../../docs/gravitational-harp/src/project.js';
+import { presetScore } from '../../../docs/gravitational-harp/src/presets.js';
 
 const encodings = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml',
-  '.png': 'image/png', '.woff2': 'font/woff2' };
+  '.png': 'image/png', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
 const site = fileURLToPath(new URL('../../../docs/gravitational-harp/', import.meta.url));
 const prefix = '/gravitational-harp/';
 const server = createServer(async (req, res) => {
@@ -94,8 +95,10 @@ try {
   await check('first view, local fonts and initial controls', async () => {
     assert.equal(await page.title(), 'Gravitational Harp');
     assert.equal(await page.locator('.preset').count(), 5);
-    assert.equal(await page.locator('#piece-planets').innerText(), '2');
-    assert.equal(await page.locator('#piece-strings').innerText(), '30');
+    assert.equal(await page.locator('#piece-orbits').innerText(), '3');
+    assert.equal(await page.locator('#piece-planets').innerText(), '5');
+    assert.equal(await page.locator('#piece-strings').innerText(), '27');
+    assert.match(await page.locator('#piece-reuse').innerText(), /51 plucks per loop.*2 strings shared across orbits/);
     assert.equal(await btn('Christmas decorations').getAttribute('aria-pressed'), 'true');
     const snow = page.locator('.header-snow');
     assert.ok(await snow.isVisible());
@@ -104,6 +107,26 @@ try {
     assert.ok(canvas[0] > 800 && canvas[1] > 430);
     await testAxe(page, 'Listen');
     await shot(page, 'first');
+  });
+
+  await check('a saved stock arrangement updates and a saved draft keeps its notes and orbit layout', async () => {
+    const [upgraded, edited] = await Promise.all([browser.newContext({ viewport: base }), browser.newContext({ viewport: base })]);
+    try {
+      const stored = projectForScore({ ...presetScore(), layout: 'single' });
+      const p = await upgraded.newPage();
+      await p.addInitScript(project => localStorage.setItem('gravitational-harp/project/v1', JSON.stringify(project)), stored);
+      await p.goto(url);
+      assert.equal(await p.locator('#piece-orbits').innerText(), '3');
+      const draft = { ...stored, score: { ...stored.score, title: 'My variation', preset: null } };
+      const q = await edited.newPage();
+      await q.addInitScript(project => localStorage.setItem('gravitational-harp/project/v1', JSON.stringify(project)), draft);
+      await q.goto(url);
+      assert.equal(await q.locator('#piece-orbits').innerText(), '1');
+      await tab('Score', q).click();
+      assert.equal(await q.locator('#score-title').inputValue(), 'My variation');
+    } finally {
+      await Promise.all([upgraded.close(), edited.close()]);
+    }
   });
 
   await check('default decorations, keyboard toggle and saved preference', async () => {
@@ -231,7 +254,7 @@ try {
     }
   });
 
-  await check('all 40 Christmas pieces are reachable, playable scores', async () => {
+  await check('all 41 Christmas pieces are reachable, playable scores', async () => {
     const list = page.locator('.preset');
     const range = page.locator('#repertoire-range');
     const previous = btn('Previous pieces');
@@ -241,9 +264,9 @@ try {
     assert.equal(await page.locator('#scene-title').innerText(), 'First Light');
     assert.ok(await previous.isDisabled());
     const ids = new Set();
-    for (let start = 1; start <= 40; start += 5) {
-      assert.equal(await range.innerText(), start + '–' + (start + 4) + ' of 40');
-      assert.equal(await list.count(), 5);
+    for (let start = 1; start <= 41; start += 5) {
+      assert.equal(await range.innerText(), start === 41 ? '41 of 41' : start + '–' + (start + 4) + ' of 41');
+      assert.equal(await list.count(), start === 41 ? 1 : 5);
       for (const item of await list.all()) {
         ids.add(await item.getAttribute('data-preset'));
         const name = await item.locator('.preset-name').innerText();
@@ -252,12 +275,12 @@ try {
         assert.equal(await item.getAttribute('aria-pressed'), 'true');
         assert.ok(Number(await page.locator('#piece-strings').innerText()) > 0);
       }
-      if (start < 36) await next.press('Enter');
+      if (start < 41) await next.press('Enter');
     }
-    assert.equal(ids.size, 40);
+    assert.equal(ids.size, 41);
     assert.ok(await next.isDisabled());
     await previous.press('Enter');
-    assert.equal(await range.innerText(), '31–35 of 40');
+    assert.equal(await range.innerText(), '36–40 of 41');
     await btn('All year').click();
     assert.ok(await range.isHidden());
     assert.equal(await page.locator('#scene-title').innerText(), 'Away in a Manger');
@@ -273,6 +296,8 @@ try {
       await seasonal.goto(url + '?collection=christmas');
       await waitText(seasonal, '#scene-title', 'Shchedryk');
       assert.ok(await seasonal.locator('[data-preset="shchedryk"][aria-pressed="true"]').isVisible());
+      assert.equal(await seasonal.locator('#piece-orbits').innerText(), '4');
+      assert.equal(await seasonal.locator('#piece-strings').innerText(), '26');
       await testAxe(seasonal, 'Christmas collection');
       await shot(seasonal, 'christmas');
       const seek = seasonal.locator('#seek');
@@ -289,6 +314,11 @@ try {
       await seasonal.locator('.model-link').click();
       const source = seasonal.locator('#seasonal-score-source a');
       assert.match(await source.getAttribute('href'), /Leontovych/);
+      await seasonal.locator('[data-preset="hallelujah-chorus"]').click();
+      assert.match(await source.getAttribute('href'), /mutopiaproject/);
+      assert.equal(await seasonal.locator('#piece-parts').innerText(), '4');
+      assert.match(await seasonal.locator('#piece-reuse').innerText(), /142 plucks.*23 strings shared/);
+      await shot(seasonal, 'hallelujah');
       await btn('Next pieces', seasonal).click();
       await seasonal.locator('[data-preset="christmas-is-coming"]').click();
       assert.equal(await seasonal.locator('#piece-planets').innerText(), '4');
@@ -296,7 +326,7 @@ try {
       await seasonal.waitForFunction(() => JSON.parse(localStorage.getItem('gravitational-harp/project/v1'))?.builtScore?.preset
         === 'christmas-is-coming');
       await seasonal.reload();
-      assert.equal(await seasonal.locator('#repertoire-range').innerText(), '6–10 of 40');
+      assert.equal(await seasonal.locator('#repertoire-range').innerText(), '6–10 of 41');
       assert.ok(await seasonal.locator('[data-preset="christmas-is-coming"][aria-pressed="true"]').isVisible());
       await seasonal.setViewportSize({ width: 320, height: 670 });
       assert.equal(await seasonal.evaluate(() => document.documentElement.scrollWidth), 320);
@@ -324,7 +354,7 @@ try {
       await btn('Play', party).click();
       await party.waitForFunction(() => document.getElementById('seek').valueAsNumber > .25);
       await btn('Christmas', party).click();
-      assert.equal(await party.locator('#repertoire-range').innerText(), '1–5 of 40');
+      assert.equal(await party.locator('#repertoire-range').innerText(), '1–5 of 41');
       assert.ok(await btn('Pause', party).isVisible());
       assert.equal(await party.locator('#scene-title').innerText(), 'Jingle Bells Swing');
       await btn('Pause', party).click();
@@ -565,6 +595,82 @@ try {
     console.log('Audio measurement', JSON.stringify(result));
   });
 
+  await check('recorded plucks decode, stay in tune and retain distinct attacks and tails', async () => {
+    const result = await page.evaluate(async () => {
+      const { HarpAudio } = await import('./src/audio.js');
+      const { midiFrequency } = await import('./src/music.js');
+      const { BANK_RATE, PLUCK_BANK } = await import('./src/pluck-bank.js');
+      const rate = 48000;
+      const source = new HarpAudio();
+      source.context = new OfflineAudioContext(1, 1, rate);
+      const bank = await source.loadBank();
+      if (!bank) return { decoded: false };
+      const render = async (pitches, sound, position = .32, strength = .72, master = false) => {
+        const context = new OfflineAudioContext(2, 2 * rate, rate);
+        const instrument = new HarpAudio(master ? context : null);
+        if (!master) {
+          instrument.context = context;
+          instrument.input = context.destination;
+        }
+        instrument.bank = bank;
+        for (const pitch of pitches) instrument.note({ frequency: midiFrequency(pitch), sound, position, strength }, .10);
+        return (await context.startRendering()).getChannelData(0);
+      };
+      const rms = (signal, lo, hi) => {
+        const section = signal.subarray(lo * rate, hi * rate);
+        return Math.sqrt(section.reduce((s, x) => s + x * x, 0) / section.length);
+      };
+      const amplitude = (signal, frequency) => {
+        const offset = Math.round(.14 * rate);
+        const length = Math.round(.42 * rate);
+        const omega = 2 * Math.PI * frequency / rate;
+        let sin = 0;
+        let cos = 0;
+        for (let n = 0; n < length; n++) {
+          const sample = .5 * (1 - Math.cos(2 * Math.PI * n / length)) * signal[offset + n];
+          sin += sample * Math.sin(n * omega);
+          cos += sample * Math.cos(n * omega);
+        }
+        return Math.hypot(sin, cos) / length;
+      };
+      const rows = [];
+      for (const [pitch, sound, position] of [
+        [45, 'harp', .32], [69, 'harp', .32], [79, 'harp', .32], [79, 'harp', .08],
+        [79, 'felt', .32], [79, 'music box', .32], [81, 'music box', .32],
+      ]) {
+        const frequency = midiFrequency(pitch);
+        const data = await render([pitch], sound, position);
+        let best = -Infinity;
+        let cents;
+        for (let deviation = -12; deviation <= 12; deviation++) {
+          const level = amplitude(data, frequency * 2 ** (deviation / 1200));
+          if (level > best) { best = level; cents = deviation; }
+        }
+        const high = amplitude(data, frequency * 4) + amplitude(data, frequency * 5) + amplitude(data, frequency * 6);
+        rows.push({ cents, high, tail: rms(data, 1.00, 1.22), onset: data.findIndex(x => Math.abs(x) > 1e-4) / rate });
+      }
+      const chord = [50, 57, 66, 74, 81];
+      const mixed = await render(chord, 'harp', .32, .57, true);
+      const samples = bank.getChannelData(0);
+      const guard = Math.max(...Object.values(PLUCK_BANK).flat().map(([, , start, frames]) => {
+        const end = (start + frames) / BANK_RATE;
+        return rms(samples, end + .016, end + .032);
+      }));
+      return { decoded: true, duration: bank.duration, rows,
+        peak: mixed.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0),
+        chord: chord.map(pitch => amplitude(mixed, midiFrequency(pitch))), guard };
+    });
+    assert.ok(result.decoded && result.duration > 40, JSON.stringify(result));
+    assert.ok(result.rows.every(row => Math.abs(row.cents) <= 5 && row.onset >= .0999 && row.onset < .108), JSON.stringify(result));
+    const [, harpA4, harpG5, nearEnd, felt, comb] = result.rows;
+    assert.ok(harpA4.tail > .001 && comb.tail > .001, JSON.stringify(result));
+    assert.ok(harpG5.tail > felt.tail * 2, JSON.stringify(result));
+    assert.ok(nearEnd.high > harpG5.high * 1.2, JSON.stringify(result));
+    assert.ok(result.peak < .88 && result.peak > .05 && result.chord.every(amp => amp > .0008), JSON.stringify(result));
+    assert.ok(result.guard < .00015, JSON.stringify(result));
+    console.log('Recorded audio measurement', JSON.stringify(result));
+  });
+
   await check('animation timing during a three-part performance', async () => {
     await page.locator('[data-preset="frere-jacques"]').click();
     await btn('Restart').click();
@@ -596,10 +702,18 @@ try {
       const local = await browser.newPage({ viewport: base, acceptDownloads: true });
       const external = [];
       local.on('request', req => { if (req.url().startsWith('http')) external.push(req.url()); });
+      await local.addInitScript(() => {
+        const start = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function (...args) {
+          if (this.buffer?.duration > 40) window.recordedPlucks = (window.recordedPlucks ?? 0) + 1;
+          return start.apply(this, args);
+        };
+      });
       await local.goto(pathToFileURL(resolve(process.env.HARP_STANDALONE)).href);
       await local.locator('.preset').first().waitFor();
       await btn('Play', local).click();
       await local.waitForFunction(() => document.getElementById('seek').valueAsNumber > .2);
+      await local.waitForFunction(() => window.recordedPlucks > 0);
       await btn('Pause', local).click();
       const [file] = await Promise.all([local.waitForEvent('download'), btn('Save', local).click()]);
       assert.equal(readProject(await readFile(await file.path(), 'utf8')).builtScore.title, 'First Light');

@@ -145,9 +145,11 @@
                 <p id="piece-description"></p>
                 <dl>
                   <div><dt>Parts</dt><dd id="piece-parts"></dd></div>
+                  <div><dt>Orbits</dt><dd id="piece-orbits"></dd></div>
                   <div><dt>Planets</dt><dd id="piece-planets"></dd></div>
                   <div><dt>Strings</dt><dd id="piece-strings"></dd></div>
                 </dl>
+                <p id="piece-reuse" class="piece-reuse" hidden></p>
               </div>
               <button id="edit-score" type="button" class="text-btn">Open score <span aria-hidden="true">→</span></button>
             </div>
@@ -179,13 +181,16 @@
           <section>
             <h2>Crossings and sound</h2>
             <p>A pluck occurs when a planet crosses the interior of the finite segment between two anchors. Ellipse intersections are analytic. For a spiral, extrema of the projection onto the string normal bracket the crossing times. A tangency or a hit on an anchor stays silent.</p>
-            <p>Strings use a separate acoustic scale in metres per drawn AU. The fundamental is <i>f</i><sub>1</sub> = √(<i>T</i>/<i>μ</i>)/(2<i>L</i>). For a round string, <i>μ</i> is material density times cross-sectional area. Note tuning uses twelve-tone equal temperament with A4 at 440 Hz. The synthesiser approximates the normal-mode weights of a triangular pluck at the crossing position. Damping, stereo placement and room response shape the synthesised sound. Visible vibration is slowed for legibility.</p>
+            <p>Strings use a separate acoustic scale in metres per drawn AU. The fundamental is <i>f</i><sub>1</sub> = √(<i>T</i>/<i>μ</i>)/(2<i>L</i>). For a round string, <i>μ</i> is material density times cross-sectional area. Score pitches use twelve-tone equal temperament with A4 at 440 Hz.</p>
+            <p>Where a suitable recording is available, a concert harp or music-box tine is retuned to the crossing’s calculated fundamental. A damped mode layer uses the triangular displacement of an ideal string, so a pluck’s colour depends on where it lands. These modes also supply a fully synthesised voice when a recording is out of range or unavailable. The felt voice softens and damps the harp. Visible vibration is slowed for legibility.</p>
+            <p><a href="https://freepats.zenvoid.org/OrchestralStrings/harp.html">Concert harp · K. Smith and the Versilian Community Sample Library</a> · <a href="https://freesound.org/people/rbnuser/packs/19724/">Music box · rbnuser</a> · both CC0</p>
             <p><a href="https://openstax.org/books/university-physics-volume-1/pages/16-6-standing-waves-and-resonance">OpenStax · Standing waves on a string</a></p>
           </section>
           <section>
             <h2>From score to system</h2>
             <p>The piano roll sets pitch and onset for each pluck. Each note rings according to its string voice. Empty cells set rests. A score can have up to four parts and sixteen bars. In 6/8, tempo counts dotted-quarter beats.</p>
-            <p>The compiler tests partitions of the active parts into circular orbits whose periods divide the score loop. Within each ring it pairs as many compatible attacks of the same pitch and part as possible, so a string can sound at both of its crossings. Exact cyclic canons can share one set of strings across phase-shifted co-orbital planets. Automatic layout minimises the sum of planets and strings among those candidates. It checks the resulting pitches, timings and absence of extra crossings over two loops.</p>
+            <p>The compiler looks for repeating figures and gives them their own circular orbits. Equally spaced planets on one orbit can continue a pattern by taking one another’s place at the loop boundary. A string can sound at two points on a single orbit, or reach across several orbits when all of its crossings call for the same pitch and timbre. Brighter strings in the diagram are used by more than one orbit.</p>
+            <p>Automatic layout compares several candidate systems, favouring reuse and few strings or planets. Exact cyclic canons can share one set of strings. Every accepted layout is checked for the right pitches, parts, voices and onsets, including any extra plucks, across two loops.</p>
             <p><a href="https://www.loc.gov/item/2021668114/">Beethoven · Ninth Symphony</a> · <a href="https://imslp.org/wiki/Canon_and_Gigue_in_D_major,_P.37_(Pachelbel,_Johann)">Pachelbel · Canon and Gigue</a> · <a href="https://www.jshaw.co.uk/c92">Sakura Sakura · 1888 source and transcription</a></p>
             <p id="seasonal-score-source" hidden><a></a></p>
           </section>

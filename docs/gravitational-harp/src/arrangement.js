@@ -1,5 +1,7 @@
 import { MIDI_MIN, MIDI_MAX, loopTicks, parseNote, stepsPerBar } from './music.js';
 
+export const repeatPhrase = (phrase, count) => Array(count).fill(phrase).join(' | ');
+
 // Tune lines encode sequential attacks and rests. Lengths after a colon are
 // in quarter notes. Bar lines and line breaks make the source easier to read.
 function duration(token = '1') {
@@ -43,6 +45,8 @@ const PATTERNS = {
   sparse: [[0, [0]], [1 / 2, [1, 2]]],
   waltz: [[0, [0]], [1 / 3, [1, 2]], [2 / 3, [1, 2]]],
   march: [[0, [0]], [1 / 2, [1]], [3 / 4, [2]]],
+  pulse: [[0, [0]]],
+  stride: [[0, [0]], [1 / 2, [1]]],
   backbeat: [[1 / 4, [1, 2]], [3 / 4, [1, 2]]],
   polka: [[0, [0]], [1 / 2, [1, 2]]],
   drive: [[0, [0]], [1 / 6, [3]], [1 / 3, [1, 2]], [1 / 2, [0]], [5 / 6, [1, 2]]],
@@ -87,7 +91,7 @@ function accompaniment(score, harmony, pattern) {
 
 export function arrangeTune(options, collection) {
   const { id, title, credit, description, source, melody, harmony, meter = '4/4', division = 2, bpm, bars,
-    quarterUnits = meter === '6/8' ? 1.5 : 1, pickup = 0, octave = 0, echo, counter,
+    quarterUnits = meter === '6/8' ? 1.5 : 1, pickup = 0, octave = 0, echo, counter, voices = [],
     pattern = 'arpeggio', leadSound = 'music box', supportSound = 'felt',
     leadName = 'Melody', supportName = 'Bass', leadLevel = .84, supportLevel = .52 } = options;
   const score = { id, title, credit, description, source, meter, division, bpm, bars, collection };
@@ -96,8 +100,10 @@ export function arrangeTune(options, collection) {
   const part = (id, name, sound, volume, notes) => ({ id, name, sound, volume, muted: false, notes });
   const lead = tune(melody, tick, span, { octave, pickup });
   score.parts = [part('melody', leadName, leadSound, leadLevel, lead)];
-  if (counter) score.parts.push(part('counterpoint', counter.name, counter.sound ?? 'harp', counter.volume ?? .56,
-    tune(counter.notes, tick, span)));
+  const innerVoices = counter ? [{ ...counter, id: 'counterpoint' }, ...voices] : voices;
+  for (const { id, name, notes, sound = 'harp', volume = .56 } of innerVoices) {
+    score.parts.push(part(id, name, sound, volume, tune(notes, tick, span)));
+  }
   if (echo) {
     echo.forEach((delay, index) => {
       const notes = lead.map(note => ({ ...note, step: (note.step + delay * stepsPerBar(score)) % span }));

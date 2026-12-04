@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { compileScore, maximumMatching, scoreCrossings, verifyScore, eventPart } from '../../../docs/gravitational-harp/src/compiler.js';
 import { PRESETS, presetScore, emptyScore, changeGrid } from '../../../docs/gravitational-harp/src/presets.js';
 import { readProject, projectForScore, orbitStudy } from '../../../docs/gravitational-harp/src/project.js';
-import { midiFrequency, stringFrequency, loopSeconds, loopTicks, tickSeconds, tunedString } from '../../../docs/gravitational-harp/src/music.js';
+import { makeAcousticString, midiFrequency, stringFrequency, loopSeconds, loopTicks, tickSeconds, tunedString } from '../../../docs/gravitational-harp/src/music.js';
+import { crossingsBetween, elements, orbitPosition } from '../../../docs/gravitational-harp/src/orbits.js';
 
 function brute(graph, mask = (1 << graph.length) - 1) {
   if (!mask) return 0;
@@ -77,6 +78,72 @@ test('the Christmas round uses four planets on one ring and shares its strings',
   assert.equal(new Set(plan.scene.planets.map(planet => planet.a)).size, 1);
   assert.equal(new Set(plan.scene.planets.map(planet => planet.phase)).size, 4);
   assert.equal(plan.scene.strings.length * 4, single.scene.strings.length);
+});
+
+test('one Shchedryk string supplies fourteen plucks on three different radii', () => {
+  const score = presetScore(PRESETS.find(p => p.id === 'shchedryk'));
+  const plan = compileScore(score);
+  assert.equal(plan.rings, 4);
+  assert.equal(plan.scene.planets.length, 4);
+  assert.equal(plan.scene.strings.length, 26);
+  assert.ok([...plan.sharedStrings].some(id => {
+    const plucks = plan.events.filter(event => event.string.id === id);
+    return plucks.length === 14 && plucks[0].string.midi === 72 && new Set(plucks.map(event => event.planet.a)).size === 3;
+  }));
+});
+
+test('Handel’s choral excerpt retains all four parts at the opening and final D-major chords', () => {
+  const score = presetScore(PRESETS.find(p => p.id === 'hallelujah-chorus'));
+  const plan = compileScore(score);
+  assert.deepEqual(score.parts.map(part => part.name), ['Soprano', 'Alto', 'Tenor', 'Bass']);
+  const chordAt = step => score.parts.map(part => part.notes.find(note => note.step === step)?.midi);
+  assert.deepEqual(chordAt(0), [74, 69, 66, 50]);
+  assert.deepEqual(chordAt(112), [74, 66, 57, 50]);
+  assert.equal(plan.events.length, 142);
+  assert.equal(plan.rings, 5);
+  assert.equal(plan.sharedStrings.size, 23);
+});
+
+test('slow four-voice scores with long physical periods still save and reopen', () => {
+  const score = { ...emptyScore(), bpm: 30, meter: '5/4', division: 1, bars: 16 };
+  score.parts = [60, 64, 67, 72].map((midi, index) => ({ ...score.parts[0], id: 'long-' + index,
+    notes: [{ midi, step: 0 }] }));
+  for (const layout of ['auto', 'layers']) {
+    const arranged = { ...score, layout };
+    const plan = compileScore(arranged);
+    assert.equal(plan.rings, 4);
+    assert.equal(plan.scene.planets.length, 10);
+    const loaded = readProject(JSON.stringify(projectForScore(arranged, plan)));
+    assert.equal(loaded.scene.planets.length, 10);
+    assert.ok(verifyScore(loaded.scene, loaded.builtScore));
+  }
+});
+
+test('co-orbital planets exchange places continuously and identify the actual plucker on later laps', () => {
+  const score = { ...emptyScore(), bpm: 60, meter: '4/4', division: 1, bars: 1 };
+  const part = score.parts[0];
+  part.notes = [{ step: 0, midi: 69 }, { step: 2, midi: 69 }];
+  const star = { mass: 1, yearSeconds: 6, metresPerUnit: .2 };
+  const string = makeAcousticString({ id: 'ray', partId: part.id, sound: part.sound,
+    a: { x: .50, y: 0 }, b: { x: 1.50, y: 0 } }, star, 69);
+  for (const direction of [1, -1]) {
+    const planets = [0, 120, 240].map((phase, i) => ({ id: 'p' + i, kind: 'circle', a: 1, phase, direction }));
+    const scene = { star, planets, strings: [string] };
+    const plan = verifyScore(scene, score);
+    assert.ok(plan);
+    assert.equal(plan.planetCycles.get('p0').length, 3);
+    const plucks = scoreCrossings(plan, 0, 24);
+    const exact = crossingsBetween(plan.crossingIndex, 0, 24);
+    assert.equal(plucks.length, 12);
+    assert.deepEqual(plucks.map(hit => hit.planet.id), exact.map(hit => hit.planet.id));
+    for (const { time, planet, u } of plucks) {
+      const point = orbitPosition(elements(planet, star), time);
+      assert.ok(Math.hypot(point.x - (.50 + u), point.y) < 1e-11);
+    }
+    assert.equal(verifyScore({ ...scene, planets: [...planets.slice(0, 2), { ...planets[2], phase: 240.01 }] }, score), null);
+    assert.equal(verifyScore({ ...scene, strings: [{ ...string, sound: 'felt' }] }, score), null);
+    assert.equal(verifyScore({ ...scene, strings: [{ ...string, a: { x: 1, y: -.5 }, b: { x: 1, y: .5 } }] }, score), null);
+  }
 });
 
 test('the party set preserves swing and Trepak’s octave change', () => {

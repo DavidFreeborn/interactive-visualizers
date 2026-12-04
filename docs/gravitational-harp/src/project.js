@@ -2,7 +2,7 @@ import { compileScore, verifyScore } from './compiler.js';
 import { presetScore, PRESETS } from './presets.js';
 import { MATERIALS, SOUNDS, METERS, MIDI_MIN, MIDI_MAX, MAX_NOTES, MAX_PLANETS, MAX_STRINGS,
   loopTicks, makeAcousticString, stringFrequency, TENSION_MIN, TENSION_MAX } from './music.js';
-import { segmentGeometry } from './orbits.js';
+import { MAX_YEAR_SECONDS, segmentGeometry } from './orbits.js';
 
 export const FORMAT = 'gravitational-harp';
 export const VERSION = 1;
@@ -56,7 +56,7 @@ export function checkScore(input) {
 function checkStar(input) {
   const s = object(input, 'star');
   return { mass: number(s.mass, .05, 30, 'stellar mass'),
-    yearSeconds: number(s.yearSeconds, .001, 180, 'time scale'),
+    yearSeconds: number(s.yearSeconds, .001, MAX_YEAR_SECONDS, 'time scale'),
     metresPerUnit: number(s.metresPerUnit, .001, 6, 'acoustic scale') };
 }
 

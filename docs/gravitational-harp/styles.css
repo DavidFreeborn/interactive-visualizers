@@ -430,6 +430,7 @@ body.expanded-instrument { overflow: hidden; }
 .piece-details dl > div { display: flex; align-items: baseline; gap: 4px; }
 .piece-details dt { color: var(--soft); font-size: 11px; }
 .piece-details dd { color: var(--ink); font-variant-numeric: tabular-nums; margin: 0; font-size: 13px; }
+.piece-details .piece-reuse { margin: 7px 0 0; color: var(--soft); font: 12px/1.45 var(--sans); }
 #edit-score { margin: 8px 0 0 -8px; }
 
 .editor { padding-top: 20px; }

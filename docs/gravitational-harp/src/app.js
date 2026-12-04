@@ -3,7 +3,7 @@ import { compileScore, verifyScore } from './compiler.js';
 import { MAX_NOTES, METERS, PART_COLOURS, loopTicks, midiFrequency, noteLabel, pitchInfo, stepsPerBar,
   stringFrequency, tickSeconds, tunedString, makeAcousticString } from './music.js';
 import { PRESETS, presetScore, emptyScore, changeGrid } from './presets.js';
-import { PROJECT_LIMIT, STORAGE, PREFS, firstProject, readProject, projectForScore, orbitStudy, newId } from './project.js';
+import { PROJECT_LIMIT, STORAGE, PREFS, firstProject, checkProject, readProject, projectForScore, orbitStudy, newId } from './project.js';
 import { HarpAudio } from './audio.js';
 import { Transport } from './transport.js';
 import { OrbitalStage } from './stage.js';
@@ -38,7 +38,16 @@ function starterProject() {
 function restoreProject() {
   try {
     const raw = localStorage.getItem(STORAGE);
-    if (raw) return { project: readProject(raw) };
+    if (raw) {
+      if (raw.length > PROJECT_LIMIT) throw new Error('The local project is too large.');
+      const stored = JSON.parse(raw);
+      const loaded = checkProject(stored);
+      const preset = PRESETS.find(piece => piece.id === loaded.score.preset);
+      if (!stored.catalogueRevision && preset && JSON.stringify(loaded.score) === JSON.stringify(loaded.builtScore)) {
+        return { project: projectForScore(presetScore(preset)), upgradedPreset: true };
+      }
+      return { project: loaded };
+    }
   } catch {
     return { project: starterProject(), recovered: true };
   }
@@ -122,7 +131,7 @@ function fillIcons(root = document) {
 function saveLocally() {
   clearTimeout(saveTimer);
   try {
-    localStorage.setItem(STORAGE, JSON.stringify(project));
+    localStorage.setItem(STORAGE, JSON.stringify({ ...project, catalogueRevision: 1 }));
     localStorage.setItem(PREFS, JSON.stringify(prefs));
   } catch { /* import and download are independent of storage */ }
 }
@@ -151,9 +160,10 @@ function currentPlan() {
 function setSystem({ fit = false, position = 0, plan = undefined } = {}) {
   settingSystem = true;
   try {
-    transport.setSystem(project.scene, project.builtScore, plan ?? currentPlan(), position);
+    const verified = plan ?? currentPlan();
+    transport.setSystem(project.scene, project.builtScore, verified, position);
     freeSpan = Math.max(30, Math.ceil((position + 8) / 30) * 30);
-    stage.setScene(project.scene, project.builtScore, { fit });
+    stage.setScene(project.scene, project.builtScore, { fit, sharedStrings: verified?.sharedStrings });
     lastRenderNote = '';
     setText($('now-playing'), '');
     manualFlashes = [];
@@ -222,7 +232,8 @@ function renderRepertoire() {
   $('repertoire-pagination').hidden = pieces.length <= itemsPerPage;
   $('repertoire-prev').disabled = first === 0;
   $('repertoire-next').disabled = end === pieces.length;
-  setText($('repertoire-range'), (first + 1) + '–' + end + ' of ' + pieces.length);
+  const interval = first + 1 === end ? String(end) : (first + 1) + '–' + end;
+  setText($('repertoire-range'), interval + ' of ' + pieces.length);
 
   for (const el of $('preset-list').children) {
     const active = project.builtScore?.preset === el.dataset.preset;
@@ -234,8 +245,17 @@ function renderRepertoire() {
   $('piece-description').textContent = preset?.description ?? (
     project.builtScore ? 'A custom score, verified against the orbital crossings.' : 'Listen for crossings or edit the system in Orbits.');
   $('piece-parts').textContent = project.builtScore?.parts.filter(p => !p.muted && p.notes.length).length ?? project.scene.voices?.length ?? 0;
+  $('piece-orbits').textContent = stage.orbitCount;
   $('piece-planets').textContent = project.scene.planets.length;
   $('piece-strings').textContent = project.scene.strings.length;
+  const reuse = $('piece-reuse');
+  const plan = transport.plan;
+  reuse.hidden = !plan;
+  if (plan) {
+    const shared = plan.sharedStrings.size;
+    const sharing = shared ? ' · ' + shared + (shared === 1 ? ' string shared' : ' strings shared') + ' across orbits' : '';
+    setText(reuse, plan.events.length + ' plucks per loop' + sharing);
+  }
 }
 
 function buildRepertoire(presets) {
@@ -259,7 +279,7 @@ async function choosePreset(preset) {
   partId = score.parts[0].id;
   rollFresh = true;
   useProject(projectForScore(score, plan), { plan });
-  report(preset.title + ' · ' + plan.events.length + ' plucks per loop');
+  report(preset.title);
   if (wasRunning) await play();
 }
 
@@ -920,3 +940,9 @@ stage.resize();
 setSystem({ fit: true });
 renderPanels();
 report(initial.recovered ? 'The last local project could not be restored. A preset is ready to play.' : 'Space plays or pauses.');
+if (initial.upgradedPreset) queueSave();
+window.addEventListener('load', () => {
+  if (navigator.connection?.saveData) return;
+  if (window.requestIdleCallback) requestIdleCallback(() => audio.preload());
+  else audio.preload();
+}, { once: true });
