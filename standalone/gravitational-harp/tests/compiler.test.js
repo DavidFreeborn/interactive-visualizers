@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { compileScore, maximumMatching, scoreCrossings, verifyScore, eventPart } from '../../../apps/showcase/public/gravitational-harp/src/compiler.js';
+import { PRESETS, presetScore, emptyScore, changeGrid } from '../../../apps/showcase/public/gravitational-harp/src/presets.js';
+import { readProject, projectForScore, orbitStudy } from '../../../apps/showcase/public/gravitational-harp/src/project.js';
+import { midiFrequency, stringFrequency, loopSeconds, loopTicks, tickSeconds } from '../../../apps/showcase/public/gravitational-harp/src/music.js';
+
+function brute(graph, mask = (1 << graph.length) - 1) {
+  if (!mask) return 0;
+  const i = 31 - Math.clz32(mask & -mask);
+  const rest = mask ^ (1 << i);
+  return Math.max(brute(graph, rest), ...graph[i].filter(j => rest & (1 << j)).map(j => 1 + brute(graph, rest ^ (1 << j))));
+}
+
+test('the pairing solver agrees with exhaustive search on every six-vertex graph', () => {
+  const n = 6;
+  const choices = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) choices.push([i, j]);
+  for (let bits = 0; bits < 2 ** choices.length; bits++) {
+    const graph = Array.from({ length: n }, () => []);
+    choices.forEach(([i, j], k) => {
+      if (bits & (1 << k)) { graph[i].push(j); graph[j].push(i); }
+    });
+    const mate = maximumMatching(graph);
+    assert.equal(mate.filter(i => i !== -1).length / 2, brute(graph));
+    assert.ok(mate.every((j, i) => j === -1 || mate[j] === i && graph[i].includes(j)));
+  }
+});
+
+for (const preset of PRESETS) {
+  test(preset.title + ' compiles into a pitched, complete loop with no extra notes', () => {
+    const score = presetScore(preset);
+    const plan = compileScore(score);
+    assert.ok(plan.maxTimeError < 1e-10);
+    const expected = score.parts.flatMap(part => part.notes.map(n => String(n.step) + '/' + n.midi + '/' + part.id)).sort();
+    const actual = plan.events.map(event =>
+      Math.round(event.time / tickSeconds(score)) + '/' + event.string.midi + '/' + eventPart(event)).sort();
+    assert.deepEqual(actual, expected);
+    for (const s of plan.scene.strings) assert.ok(Math.abs(stringFrequency(s, plan.scene.star) - midiFrequency(s.midi)) < 1e-8);
+    const loop = loopSeconds(score);
+    const later = scoreCrossings(plan, loop * 5, loop * 6);
+    assert.equal(later.length, expected.length);
+    later.forEach((hit, index) => assert.equal(hit.time, plan.events[index].time + loop * 5));
+    assert.ok(verifyScore(plan.scene, score));
+    const saved = readProject(JSON.stringify(projectForScore(score, plan)));
+    assert.ok(verifyScore(saved.scene, saved.builtScore));
+  });
+}
+
+test('an exact unison canon shares strings across phase-shifted planets', () => {
+  const score = presetScore(PRESETS.find(p => p.id === 'frere-jacques'));
+  const auto = compileScore(score);
+  const single = compileScore({ ...score, layout: 'single' });
+  assert.equal(auto.scene.planets.length, 3);
+  assert.equal(auto.scene.strings.length, 16);
+  assert.ok(auto.scene.strings.length * 2 < single.scene.strings.length);
+  assert.equal(new Set(auto.scene.planets.map(p => p.a)).size, 1);
+  assert.equal(new Set(auto.scene.planets.map(p => p.phase)).size, 3);
+});
+
+test('a regular repeating score needs one carrier and one string per distinct tone', () => {
+  const score = emptyScore();
+  score.parts[0].notes = Array.from({ length: loopTicks(score) }, (_, step) =>
+    [{ step, midi: 69 }, { step, midi: 81 }]).flat();
+  const plan = compileScore(score);
+  assert.equal(plan.scene.planets.length, 1);
+  assert.equal(plan.scene.strings.length, 2);
+  assert.equal(plan.events.length, 64);
+  assert.equal(plan.events.filter(event => event.time === 0).length, 2);
+});
+
+test('sparse chords, meter, rests, accidental pitches and muted parts compile consistently', () => {
+  const score = { ...emptyScore(), bpm: 79, meter: '6/8', division: 3, bars: 3 };
+  score.parts[0].notes = [{ step: 1, midi: 70 }, { step: 1, midi: 75 }, { step: 5, midi: 58 }, { step: 16, midi: 70 }];
+  score.parts.push({ id: 'bass', sound: 'harp', name: 'Bass', muted: true, volume: .8, notes: [{ step: 0, midi: 37 }] });
+  const plan = compileScore(score);
+  const recorded = plan.events.map(event => [Math.round(event.time / tickSeconds(score)), event.string.midi]);
+  assert.deepEqual(recorded, [[1, 70], [1, 75], [5, 58], [16, 70]]);
+  assert.ok(plan.events[0].time > 0);
+});
+
+test('compiler survives deterministic random scores, including dense and long cycles', () => {
+  let seed = 8751948;
+  const rng = max => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor(seed / 4294967296 * max);
+  };
+  for (let k = 0; k < 64; k++) {
+    const score = { ...emptyScore(), bpm: 30 + rng(211), meter: ['2/4', '3/4', '4/4', '5/4', '6/8'][rng(5)],
+      bars: 1 + rng(16), division: [1, 2, 3, 4, 6][rng(5)] };
+    score.parts = Array.from({ length: 1 + rng(4) }, (_, i) => {
+      const range = rng(2) ? 7 : 59;
+      const pitches = new Map();
+      for (let j = 0, count = 1 + rng(118); j < count; j++) {
+        const step = rng(loopTicks(score));
+        const midi = 33 + rng(range);
+        pitches.set(step * 128 + midi, { step, midi });
+      }
+      return { id: 'p' + i, name: 'Voice ' + i, notes: [...pitches.values()], sound: 'harp', volume: .7, muted: false };
+    });
+    const plan = compileScore(score);
+    assert.equal(plan.events.length, score.parts.reduce((count, part) => count + part.notes.length, 0));
+    readProject(JSON.stringify(projectForScore(score, plan)));
+  }
+});
+
+test('project rejects invalid and unverified edits; preserves a manual orbit study', () => {
+  const project = projectForScore(presetScore());
+  const verify = value => readProject(JSON.stringify(value));
+  assert.throws(() => readProject('{'), /JSON/);
+  assert.throws(() => verify({ ...project, version: 2 }), /version/);
+  assert.throws(() => verify({ ...project, scene: { ...project.scene, planets: [...project.scene.planets, project.scene.planets[0]] } }), /duplicate/);
+  const divergent = structuredClone(project);
+  divergent.scene.planets[0].phase += .1;
+  assert.throws(() => verify(divergent), /verified/);
+  const offTune = structuredClone(project);
+  offTune.scene.strings[0].tension *= 1.0003;
+  assert.throws(() => verify(offTune), /verified/);
+  const manual = { ...project, scene: orbitStudy(), builtScore: null };
+  assert.equal(verify(manual).scene.planets[2].kind, 'spiral');
+});
+
+test('changing grid remaps beats and reports notes outside the new grid', () => {
+  const score = emptyScore();
+  score.parts[0].notes = [{ step: 1, midi: 60 }, { step: 8, midi: 62 }, { step: 30, midi: 61 }];
+  const changed = changeGrid(score, { division: 4, bars: 2 });
+  assert.deepEqual(changed.score.parts[0].notes, [{ step: 2, midi: 60 }, { step: 16, midi: 62 }]);
+  assert.equal(changed.removed, 1);
+});

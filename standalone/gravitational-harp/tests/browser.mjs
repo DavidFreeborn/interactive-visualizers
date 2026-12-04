@@ -1,0 +1,347 @@
+import assert from 'node:assert/strict';
+import { readFile, mkdir } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { extname, resolve, join } from 'node:path';
+import { chromium, firefox, webkit } from 'playwright-core';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import AxeBuilder from '@axe-core/playwright';
+import { elements, orbitPosition } from '../../../apps/showcase/public/gravitational-harp/src/orbits.js';
+import { orbitStudy, readProject } from '../../../apps/showcase/public/gravitational-harp/src/project.js';
+
+const encodings = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml',
+  '.png': 'image/png', '.woff2': 'font/woff2' };
+const site = fileURLToPath(new URL('../../../apps/showcase/public/gravitational-harp/', import.meta.url));
+const prefix = '/gravitational-harp/';
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const key = url.pathname.startsWith(prefix) ? url.pathname.slice(prefix.length) || 'index.html' : null;
+  const target = key ? resolve(site, key) : '';
+  if (target.startsWith(site)) {
+    try {
+      const bytes = await readFile(target);
+      res.writeHead(200, { 'content-type': encodings[extname(target)] ?? 'application/octet-stream' });
+      res.end(bytes);
+      return;
+    } catch { /* use the standard 404 */ }
+  }
+  res.writeHead(404).end();
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const url = 'http://127.0.0.1:' + server.address().port + prefix;
+const artifacts = process.env.HARP_QA_ARTIFACTS;
+if (artifacts) await mkdir(artifacts, { recursive: true });
+const engine = process.env.HARP_BROWSER ?? 'chromium';
+const executablePath = process.env.HARP_CHROMIUM_PATH;
+const browser = await { chromium, firefox, webkit }[engine].launch(engine === 'chromium' && executablePath
+  ? { executablePath, args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {});
+const base = { width: 1440, height: 1010 };
+const context = await browser.newContext({ viewport: base, acceptDownloads: true });
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', error => errors.push(error.message));
+page.on('response', res => { if (res.status() >= 400) errors.push(res.status() + ' ' + res.url()); });
+const btn = (name, p = page) => p.getByRole('button', { name, exact: true });
+const tab = (name, p = page) => p.getByRole('tab', { name, exact: true });
+let checks = 0;
+
+async function check(name, fn) {
+  await fn();
+  checks++;
+  console.log('PASS ' + engine + ' ' + name);
+}
+
+async function shot(p, name) {
+  if (artifacts) await p.screenshot({ path: join(artifacts, engine + '-' + name + '.png'), fullPage: true, animations: 'disabled' });
+}
+
+async function waitText(p, selector, text) {
+  await p.waitForFunction(([selector, text]) => document.querySelector(selector)?.textContent.includes(text), [selector, text], { timeout: 4500 });
+}
+
+async function assign(id, value, p = page) {
+  const field = p.locator('#' + id);
+  await field.fill(String(value));
+  await field.press('Tab');
+}
+
+async function testAxe(p, name) {
+  const { violations } = await new AxeBuilder({ page: p }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  assert.deepEqual(violations.map(v => [v.id, v.nodes.map(n => n.target)]), [], name);
+}
+
+async function testReflow(p, width, height) {
+  await p.setViewportSize({ width, height });
+  const box = await p.evaluate(() => [innerWidth, document.documentElement.scrollWidth]);
+  assert.equal(box[0], box[1], 'The document does not scroll horizontally');
+  assert.ok(await btn('Play', p).isVisible());
+  await tab('Score', p).click();
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
+  assert.ok(await p.locator('#score-title').isVisible());
+  await shot(p, 'score-' + width);
+  await tab('Orbits', p).click();
+  assert.ok(await btn('Add planet', p).isVisible());
+  assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
+  await tab('Listen', p).click();
+  await shot(p, 'listen-' + width);
+}
+
+try {
+  page.setDefaultTimeout(6000);
+  await page.goto(url);
+  await page.locator('.preset').first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+
+  await check('first view, local fonts and initial controls', async () => {
+    assert.equal(await page.title(), 'Gravitational Harp');
+    assert.equal(await page.locator('.preset').count(), 5);
+    assert.equal(await page.locator('#piece-planets').innerText(), '2');
+    assert.equal(await page.locator('#piece-strings').innerText(), '30');
+    const canvas = await page.locator('#sky').evaluate(el => [el.width, el.height]);
+    assert.ok(canvas[0] > 800 && canvas[1] > 430);
+    await testAxe(page, 'Listen');
+    await shot(page, 'first');
+  });
+
+  await check('play, pause, restart, next pluck, speed, scrubbing, loop and volume', async () => {
+    await page.locator('body').press('Space');
+    await btn('Pause').waitFor();
+    await page.waitForFunction(() => document.getElementById('seek').valueAsNumber > .22);
+    await btn('Pause').click();
+    const at = Number(await page.locator('#seek').inputValue());
+    await page.waitForTimeout(100);
+    assert.equal(Number(await page.locator('#seek').inputValue()), at);
+    await btn('Restart').click();
+    assert.equal(Number(await page.locator('#seek').inputValue()), 0);
+    await btn('Next pluck').click();
+    await waitText(page, '#now-playing', 'D5');
+    assert.equal(Number(await page.locator('#seek').inputValue()), 0);
+    await btn('Next pluck').click();
+    assert.ok(Number(await page.locator('#seek').inputValue()) > .4);
+    await page.locator('#speed').selectOption('2');
+    await page.locator('#volume').fill('41');
+    await btn('Mute').click();
+    assert.equal(await btn('Mute').getAttribute('aria-pressed'), 'true');
+    await btn('Mute').click();
+    await btn('Loop').click();
+    assert.equal(await btn('Loop').getAttribute('aria-pressed'), 'false');
+    const end = Number(await page.locator('#seek').getAttribute('max'));
+    await page.locator('#seek').fill(String(end - .14));
+    await btn('Play').click();
+    await btn('Play').waitFor();
+    assert.ok(Number(await page.locator('#seek').inputValue()) >= end - .005);
+    await btn('Loop').click();
+    await page.locator('#speed').selectOption('1');
+    await btn('Restart').click();
+  });
+
+  await check('repertoire, three-voice canon and expanded view', async () => {
+    await page.locator('[data-preset="frere-jacques"]').click();
+    assert.equal(await page.locator('#scene-title').innerText(), 'Frère Jacques');
+    assert.equal(await page.locator('#piece-planets').innerText(), '3');
+    assert.equal(await page.locator('#piece-strings').innerText(), '16');
+    await btn('Expand instrument').click();
+    await btn('Exit expanded view').waitFor();
+    assert.equal(await page.locator('.workbench.expanded').count(), 1);
+    await btn('Exit expanded view').click();
+    await btn('Expand instrument').waitFor();
+    assert.equal(await page.locator('.workbench.expanded').count(), 0);
+    for (const id of ['canon-in-d', 'sakura', 'ode-to-joy', 'first-light']) {
+      await page.locator('[data-preset="' + id + '"]').click();
+      assert.equal(await page.locator('[data-preset="' + id + '"]').getAttribute('aria-pressed'), 'true');
+      assert.ok(Number(await page.locator('#piece-strings').innerText()) > 0);
+    }
+  });
+
+  await check('orbital study, numeric controls, planet dragging and undo/redo', async () => {
+    await tab('Orbits').click();
+    await btn('Orbit study').click();
+    const scene = orbitStudy();
+    assert.equal(await page.locator('#planet-kind').inputValue(), 'ellipse');
+    const canvas = await page.locator('#sky').boundingBox();
+    const point = orbitPosition(elements(scene.planets[0], scene.star), 0);
+    const radii = [...scene.planets.map(p => p.kind === 'ellipse' ? p.a * (1 + p.e) : p.a),
+      ...scene.strings.flatMap(s => [Math.hypot(s.a.x, s.a.y), Math.hypot(s.b.x, s.b.y)])];
+    const scale = Math.min(canvas.width * .5 - 31, canvas.height * .51 - 39, canvas.height * .49 - 30) / (Math.max(...radii) * 1.045);
+    const x = canvas.x + canvas.width * .5 + point.x * scale;
+    const y = canvas.y + canvas.height * .51 - point.y * scale;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 29, y + 16, { steps: 5 });
+    await page.mouse.up();
+    assert.notEqual(Number(await page.locator('#planet-phase').inputValue()), scene.planets[0].phase);
+    await btn('Undo').click();
+    assert.equal(Number(await page.locator('#planet-phase').inputValue()), scene.planets[0].phase);
+    await btn('Redo').click();
+    assert.notEqual(Number(await page.locator('#planet-phase').inputValue()), scene.planets[0].phase);
+    await btn('Add planet').click();
+    await assign('planet-name', 'Test planet');
+    await page.locator('#planet-kind').selectOption('spiral');
+    await assign('planet-drift', 0.024);
+    assert.equal(await page.locator('#planet-drift').inputValue(), '0.024');
+    await btn('Remove planet').click();
+    assert.equal(await page.locator('#pick-planet option').count(), 3);
+    await testAxe(page, 'Orbits');
+    await shot(page, 'study');
+  });
+
+  await check('string tuning, anchor controls, retuning and manual project round trip', async () => {
+    await btn('Strings').click();
+    await btn('Add string').click();
+    await assign('string-note', 'A4');
+    assert.match(await page.locator('#orbit-editor .measures').innerText(), /440 Hz/);
+    await page.getByText('Anchors and material', { exact: true }).click();
+    await assign('anchor-b-x', '.64');
+    assert.match(await page.locator('#orbit-editor .measures').innerText(), /440 Hz/);
+    await page.getByLabel('Keep pitch when the length changes').uncheck();
+    await assign('anchor-b-x', '1.12');
+    assert.doesNotMatch(await page.locator('#orbit-editor .measures').innerText(), /440 Hz/);
+    await btn('Pluck string').click();
+    const [saved] = await Promise.all([page.waitForEvent('download'), btn('Save').click()]);
+    const manual = readProject(await readFile(await saved.path(), 'utf8'));
+    assert.equal(manual.builtScore, null);
+    assert.equal(manual.scene.strings.length, 9);
+    await btn('Remove string').click();
+    await page.locator('#project-file').setInputFiles({ name: 'study.harp.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(manual)) });
+    await waitText(page, '#status', 'Opened');
+    await btn('Strings').click();
+    assert.equal(await page.locator('#pick-string option').count(), 9);
+  });
+
+  await check('keyboard composition, chords, second voice, build, valid and invalid files', async () => {
+    await tab('Score').click();
+    await btn('New score').click();
+    await assign('score-title', 'Browser test round');
+    await page.locator('#score-meter').selectOption('6/8');
+    await assign('score-bars', 2);
+    const root = page.locator('#roll-grid');
+    const first = root.locator('[data-midi="69"][data-offset="0"]');
+    await first.focus();
+    await first.press('Enter');
+    assert.equal(await first.getAttribute('aria-pressed'), 'true');
+    await first.press('ArrowUp');
+    await page.keyboard.press('Space');
+    assert.equal(await root.locator('[data-midi="70"][data-offset="0"]').getAttribute('aria-pressed'), 'true');
+    await btn('Add part').click();
+    await assign('part-name', 'Second voice');
+    await page.locator('#part-sound').selectOption('felt');
+    await root.locator('[data-midi="63"][data-offset="2"]').click();
+    await testAxe(page, 'Score');
+    await btn('Build orbits').click();
+    assert.equal(await page.locator('#scene-title').innerText(), 'Browser test round');
+    await waitText(page, '#status', '3 plucks verified');
+    const [saved] = await Promise.all([page.waitForEvent('download'), btn('Save').click()]);
+    const data = readProject(await readFile(await saved.path(), 'utf8'));
+    assert.equal(data.builtScore.meter, '6/8');
+    assert.deepEqual(data.builtScore.parts.map(p => p.notes.map(n => n.midi)), [[69,70],[63]]);
+    assert.equal(data.scene.voices[1].name, 'Second voice');
+    await page.locator('#project-file').setInputFiles({ name: 'invalid.harp.json', mimeType: 'application/json', buffer: Buffer.from('{') });
+    await waitText(page, '#status', 'not valid JSON');
+    assert.equal(await page.locator('#scene-title').innerText(), 'Browser test round');
+    await page.locator('#project-file').setInputFiles({ name: 'round.harp.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
+    await waitText(page, '#status', 'Opened');
+    assert.equal(await page.locator('#scene-title').innerText(), 'Browser test round');
+    await page.reload();
+    await waitText(page, '#scene-title', 'Browser test round');
+  });
+
+  await check('small viewports, reflow and reduced-motion playback', async () => {
+    await page.locator('[data-preset="first-light"]').click();
+    for (const [width, height] of [[1366, 680], [820, 1080], [390, 844], [320, 640]]) await testReflow(page, width, height);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await btn('Play').click();
+    await page.waitForFunction(() => document.getElementById('seek').valueAsNumber > .42);
+    await btn('Pause').click();
+    await testAxe(page, 'Mobile');
+    await page.setViewportSize(base);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+  });
+
+  await check('Web Audio oscillator pitch, onset, harmonic balance and headroom', async () => {
+    const result = await page.evaluate(async () => {
+      const { HarpAudio } = await import('./src/audio.js');
+      const sample = 48000;
+      const render = async (frequencies, sound, position = .31) => {
+        const instrument = new HarpAudio();
+        instrument.context = new OfflineAudioContext(2, sample * 2, sample);
+        instrument.input = instrument.context.destination;
+        for (const freq of frequencies) instrument.note({ frequency: freq, position, sound, strength: .85, pan: 0 }, .095);
+        return (await instrument.context.startRendering()).getChannelData(0);
+      };
+      const spectrum = (data, freq) => {
+        let real = 0;
+        let imaginary = 0;
+        const size = 19200;
+        const angular = 2 * Math.PI * freq / sample;
+        for (let i = 0; i < size; i++) {
+          const x = data[5500 + i] * (.5 - .5 * Math.cos(2 * Math.PI * i / size));
+          real += x * Math.cos(angular * i);
+          imaginary += x * Math.sin(angular * i);
+        }
+        return Math.hypot(real, imaginary);
+      };
+      const data = await render([440], 'harp');
+      let dominant = 437;
+      let power = 0;
+      for (let frequency = 437; frequency <= 443; frequency += .125) {
+        const amplitude = spectrum(data, frequency);
+        if (amplitude > power) { dominant = frequency; power = amplitude; }
+      }
+      const chord = await render([261.625565, 329.627557, 391.995436], 'music box');
+      const chordPeak = chord.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0);
+      return { dominant, firstSample: data.findIndex(x => Math.abs(x) > 1e-5), chordPeak,
+        fundamentals: [261.625565, 329.627557, 391.995436].map(f => spectrum(chord, f)), body: power };
+    });
+    assert.ok(Math.abs(result.dominant - 440) <= .25, JSON.stringify(result));
+    assert.ok(result.firstSample >= 4559 && result.firstSample < 4632, JSON.stringify(result));
+    assert.ok(result.chordPeak < .88 && result.chordPeak > .05);
+    assert.ok(result.fundamentals.every(x => x > 5));
+    console.log('Audio measurement', JSON.stringify(result));
+  });
+
+  await check('animation timing during a three-part performance', async () => {
+    await page.locator('[data-preset="frere-jacques"]').click();
+    await btn('Restart').click();
+    await btn('Play').click();
+    const frames = await page.evaluate(async () => {
+      const stamps = [];
+      const t0 = performance.now();
+      await new Promise(resolve => {
+        const next = time => { stamps.push(time); if (time - t0 < 1800) requestAnimationFrame(next); else resolve(); };
+        requestAnimationFrame(next);
+      });
+      const intervals = stamps.slice(1).map((t, i) => t - stamps[i]).sort((a, b) => a - b);
+      return { count: stamps.length, p95: intervals[Math.floor(intervals.length * .95)], elapsed: stamps.at(-1) - stamps[0] };
+    });
+    await btn('Pause').click();
+    assert.ok(frames.count >= 35, JSON.stringify(frames));
+    console.log('Frame measurement', JSON.stringify(frames));
+  });
+
+  await check('methodology, console and asset integrity', async () => {
+    await page.locator('.model-link').click();
+    assert.equal(await page.locator('#model').getAttribute('open'), '');
+    await testAxe(page, 'Methodology');
+    assert.deepEqual(errors, []);
+  });
+
+  if (process.env.HARP_STANDALONE) {
+    await check('single-file release works over file://, including sound and saving', async () => {
+      const local = await browser.newPage({ viewport: base, acceptDownloads: true });
+      const external = [];
+      local.on('request', req => { if (req.url().startsWith('http')) external.push(req.url()); });
+      await local.goto(pathToFileURL(resolve(process.env.HARP_STANDALONE)).href);
+      await local.locator('.preset').first().waitFor();
+      await btn('Play', local).click();
+      await local.waitForFunction(() => document.getElementById('seek').valueAsNumber > .2);
+      await btn('Pause', local).click();
+      const [file] = await Promise.all([local.waitForEvent('download'), btn('Save', local).click()]);
+      assert.equal(readProject(await readFile(await file.path(), 'utf8')).builtScore.title, 'First Light');
+      assert.deepEqual(external, []);
+      await local.close();
+    });
+  }
+  console.log(checks + ' browser checks passed');
+} finally {
+  await browser.close();
+  server.close();
+}
