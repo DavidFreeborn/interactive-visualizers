@@ -5,12 +5,12 @@ import { extname, resolve, join } from 'node:path';
 import { chromium, firefox, webkit } from 'playwright-core';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
-import { elements, orbitPosition } from '../../../apps/showcase/public/gravitational-harp/src/orbits.js';
-import { orbitStudy, readProject } from '../../../apps/showcase/public/gravitational-harp/src/project.js';
+import { elements, orbitPosition } from '../../../docs/gravitational-harp/src/orbits.js';
+import { orbitStudy, readProject } from '../../../docs/gravitational-harp/src/project.js';
 
 const encodings = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml',
   '.png': 'image/png', '.woff2': 'font/woff2' };
-const site = fileURLToPath(new URL('../../../apps/showcase/public/gravitational-harp/', import.meta.url));
+const site = fileURLToPath(new URL('../../../docs/gravitational-harp/', import.meta.url));
 const prefix = '/gravitational-harp/';
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -188,13 +188,14 @@ try {
     await btn('Strings').click();
     await btn('Add string').click();
     await assign('string-note', 'A4');
-    assert.match(await page.locator('#orbit-editor .measures').innerText(), /440 Hz/);
+    await waitText(page, '#orbit-editor .measures', '440 Hz');
     await page.getByText('Anchors and material', { exact: true }).click();
     await assign('anchor-b-x', '.64');
+    await page.waitForFunction(() => document.getElementById('anchor-b-x').valueAsNumber === .64);
     assert.match(await page.locator('#orbit-editor .measures').innerText(), /440 Hz/);
     await page.getByLabel('Keep pitch when the length changes').uncheck();
     await assign('anchor-b-x', '1.12');
-    assert.doesNotMatch(await page.locator('#orbit-editor .measures').innerText(), /440 Hz/);
+    await page.waitForFunction(() => !document.querySelector('#orbit-editor .measures').textContent.includes('440 Hz'));
     await btn('Pluck string').click();
     const [saved] = await Promise.all([page.waitForEvent('download'), btn('Save').click()]);
     const manual = readProject(await readFile(await saved.path(), 'utf8'));
@@ -210,7 +211,9 @@ try {
   await check('keyboard composition, chords, second voice, build, valid and invalid files', async () => {
     await tab('Score').click();
     await btn('New score').click();
-    await assign('score-title', 'Browser test round');
+    await page.locator('#score-title').fill('Browser test round');
+    await page.locator('#score-tempo').click();
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'score-tempo');
     await page.locator('#score-meter').selectOption('6/8');
     await assign('score-bars', 2);
     const root = page.locator('#roll-grid');
@@ -226,12 +229,14 @@ try {
     await page.locator('#part-sound').selectOption('felt');
     await root.locator('[data-midi="63"][data-offset="2"]').click();
     await testAxe(page, 'Score');
+    await page.locator('#score-tempo').fill('114');
     await btn('Build orbits').click();
     assert.equal(await page.locator('#scene-title').innerText(), 'Browser test round');
     await waitText(page, '#status', '3 plucks verified');
     const [saved] = await Promise.all([page.waitForEvent('download'), btn('Save').click()]);
     const data = readProject(await readFile(await saved.path(), 'utf8'));
     assert.equal(data.builtScore.meter, '6/8');
+    assert.equal(data.builtScore.bpm, 114);
     assert.deepEqual(data.builtScore.parts.map(p => p.notes.map(n => n.midi)), [[69,70],[63]]);
     assert.equal(data.scene.voices[1].name, 'Second voice');
     await page.locator('#project-file').setInputFiles({ name: 'invalid.harp.json', mimeType: 'application/json', buffer: Buffer.from('{') });
@@ -255,6 +260,45 @@ try {
     await page.setViewportSize(base);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
   });
+
+  if (engine === 'chromium') {
+    await check('touch drags a planet and scrolls over unoccupied sky', async () => {
+      const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+      try {
+        const p = await mobile.newPage();
+        await p.goto(url);
+        await p.locator('.preset').first().waitFor();
+        await tab('Orbits', p).tap();
+        await btn('Orbit study', p).tap();
+        await p.evaluate(() => window.scrollTo(0, 0));
+        const canvas = await p.locator('#sky').boundingBox();
+        const study = orbitStudy();
+        const orbit = orbitPosition(elements(study.planets[0], study.star), 0);
+        const radii = [...study.planets.map(planet => planet.kind === 'ellipse' ? planet.a * (1 + planet.e) : planet.a),
+          ...study.strings.flatMap(s => [Math.hypot(s.a.x, s.a.y), Math.hypot(s.b.x, s.b.y)])];
+        const span = Math.min(canvas.width * .5 - 31, canvas.height * .515 - 39, canvas.height * .485 - 30);
+        const scale = span / (Math.max(...radii) * 1.045);
+        const x = canvas.x + canvas.width * .5 + orbit.x * scale;
+        const y = canvas.y + canvas.height * .515 - orbit.y * scale;
+        const cdp = await mobile.newCDPSession(p);
+        const gesture = async (x, y, dx, dy) => {
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+          for (let i = 1; i <= 7; i++) {
+            await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove',
+              touchPoints: [{ x: x + dx * i / 7, y: y + dy * i / 7 }] });
+          }
+          await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        };
+        await gesture(x, y, 22, 33);
+        assert.notEqual(Number(await p.locator('#planet-phase').inputValue()), 305);
+        const before = await p.evaluate(() => scrollY);
+        await gesture(canvas.x + 10, canvas.y + canvas.height * .60, 0, -120);
+        await p.waitForFunction(before => scrollY > before + 20, before, { timeout: 1800 });
+      } finally {
+        await mobile.close();
+      }
+    });
+  }
 
   await check('Web Audio oscillator pitch, onset, harmonic balance and headroom', async () => {
     const result = await page.evaluate(async () => {

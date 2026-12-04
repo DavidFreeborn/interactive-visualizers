@@ -140,7 +140,7 @@ export class HarpAudio {
     const harmonics = clamp(Math.floor(nyquist * .90 / frequency), 1, 24);
     const time = Math.max(context.currentTime + .001, when);
     const profile = VOICINGS[sound];
-    const loudness = clamp(strength, .01, 1) * profile.gain * .235;
+    const loudness = clamp(strength, 1e-6, 1) * profile.gain * .235;
     const register = clamp((440 / frequency) ** .16, .65, 1.42);
     const off = clamp(profile.decay * register, .28, 2.65);
     const panNode = context.createStereoPanner ? context.createStereoPanner() : context.createGain();

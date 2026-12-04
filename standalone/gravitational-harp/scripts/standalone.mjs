@@ -3,7 +3,7 @@ import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
-const root = fileURLToPath(new URL('../../../apps/showcase/public/gravitational-harp/', import.meta.url));
+const root = fileURLToPath(new URL('../../../docs/gravitational-harp/', import.meta.url));
 const output = resolve(process.argv[2] ?? 'dist/gravitational-harp.html');
 const [source, css, javascript, favicon, fontLicences] = await Promise.all([
   readFile(join(root, 'index.html'), 'utf8'),

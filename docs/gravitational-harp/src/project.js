@@ -1,7 +1,7 @@
 import { compileScore, verifyScore } from './compiler.js';
 import { presetScore, PRESETS } from './presets.js';
 import { MATERIALS, SOUNDS, METERS, MIDI_MIN, MIDI_MAX, MAX_NOTES, MAX_PLANETS, MAX_STRINGS,
-  loopTicks, makeAcousticString, stringFrequency } from './music.js';
+  loopTicks, makeAcousticString, stringFrequency, TENSION_MIN, TENSION_MAX } from './music.js';
 import { segmentGeometry } from './orbits.js';
 
 export const FORMAT = 'gravitational-harp';
@@ -80,7 +80,7 @@ function checkString(input) {
   const string = { id: id(s.id, 'string ID'), a: checkPoint(s.a), b: checkPoint(s.b),
     partId: optionalId(s.partId, 'string part'), sound: token(s.sound, SOUNDS, 'sound'),
     midi: integer(s.midi, MIDI_MIN, MIDI_MAX, 'tuning note'), material: token(s.material, Object.keys(MATERIALS), 'material'),
-    diameter: number(s.diameter, .08, 4, 'string diameter'), tension: number(s.tension, 1e-10, 2e9, 'tension'),
+    diameter: number(s.diameter, .08, 4, 'string diameter'), tension: number(s.tension, TENSION_MIN, TENSION_MAX, 'tension'),
     tuningLocked: bool(s.tuningLocked, 'tuning lock') };
   if (segmentGeometry(string).length < .002) fail('string length');
   return string;
@@ -103,8 +103,12 @@ export function checkProject(input) {
   }
   const score = checkScore(p.score);
   const builtScore = p.builtScore === null ? null : checkScore(p.builtScore);
-  const plan = builtScore ? verifyScore(scene, builtScore) : null;
-  if (builtScore && !plan) fail('verified score geometry');
+  if (builtScore) {
+    if (!verifyScore(scene, builtScore)) fail('verified score geometry');
+    const voiceMetadata = builtScore.parts.map(({ id, name, volume, muted }) => ({ id, name, volume, muted }));
+    if (s.voices !== undefined && JSON.stringify(scene.voices) !== JSON.stringify(voiceMetadata)) fail('verified score voices');
+    scene.voices = voiceMetadata;
+  }
   return { format: FORMAT, version: VERSION, scene, score, builtScore };
 }
 

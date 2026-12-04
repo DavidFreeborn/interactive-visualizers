@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AU, SUN_GM, KEPLER_YEAR, TAU, DEG, SPIRAL_LIMITS, eccentricAnomaly, ellipsePoint, elements, orbitPosition,
-  ellipseCrossings, spiralCrossings, createCrossingIndex, crossingsBetween, placePlanet, periodAt, radiusForPeriod } from '../../../apps/showcase/public/gravitational-harp/src/orbits.js';
-import { midiFrequency, parseNote, noteLabel, linearDensity, stringLength, stringFrequency, tunedString } from '../../../apps/showcase/public/gravitational-harp/src/music.js';
-import { pluckCoefficients } from '../../../apps/showcase/public/gravitational-harp/src/audio.js';
+  ellipseCrossings, spiralCrossings, createCrossingIndex, crossingsBetween, nextStableCrossing, placePlanet, periodAt, radiusForPeriod } from '../../../docs/gravitational-harp/src/orbits.js';
+import { midiFrequency, parseNote, noteLabel, linearDensity, stringLength, stringFrequency, tunedString } from '../../../docs/gravitational-harp/src/music.js';
+import { pluckCoefficients } from '../../../docs/gravitational-harp/src/audio.js';
 
 const star = { mass: 1, yearSeconds: 6, metresPerUnit: .25 };
 const planet = { id: 'p', kind: 'circle', a: 1, e: .6, rotation: 0, phase: 0, direction: 1, drift: -.03 };
@@ -214,4 +214,25 @@ test('spiral crossings agree with an independent sampled reference on finite obl
     assert.equal(actual.length, found.length);
     for (let j = 0; j < found.length; j++) close(actual[j].time, found[j], 5e-10);
   }
+});
+
+test('a stationary inflection plucks once even though its first derivative vanishes', () => {
+  const el = elements({ kind: 'spiral', phase: 259.6833563502878, a: .8303432865114883,
+    drift: -.034504683867562565, direction: 1 }, { yearSeconds: 109.13892949, mass: .054322791006416085 });
+  const string = line(.5840376887316013, .1154528817499969, -.6528682204137176, -1.456190771220164);
+  const time = Math.log(Math.abs(el.omega * Math.SQRT2 / el.rate)) / (1.5 * el.rate);
+  const hits = spiralCrossings(el, string, time - .5, time + .5);
+  assert.equal(hits.length, 1);
+  close(hits[0].time, time, 1e-9);
+  assert.deepEqual(spiralCrossings(el, string, time - .5, time), []);
+  close(spiralCrossings(el, string, time, time + .5)[0].time, time, 1e-9);
+});
+
+test('the next stable crossing can be found across a long silent interval', () => {
+  const index = createCrossingIndex({ star: { ...star, yearSeconds: 120 },
+    planets: [{ ...planet, phase: 90 }], strings: [line(.4, 0, 2, 0)] });
+  close(nextStableCrossing(index, 0), 90);
+  close(nextStableCrossing(index, 90 - 1e-8), 90);
+  close(nextStableCrossing(index, 90 + 1e-8), 210);
+  close(nextStableCrossing(index, 625), 690);
 });

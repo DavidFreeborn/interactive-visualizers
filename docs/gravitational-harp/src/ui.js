@@ -65,7 +65,9 @@ export function textInput(name, value, onChange, { maxLength = 64, ...attrs } = 
 }
 
 export function numberInput(name, value, onChange, { min, max, step = 'any', places = 5, ...attrs } = {}) {
-  const display = String(Number(Number(value).toFixed(places)));
+  const magnitude = Math.abs(value);
+  const display = magnitude !== 0 && (magnitude < 10 ** -places || magnitude >= 1e7)
+    ? String(Number(value.toPrecision(6))) : String(Number(value.toFixed(places)));
   const input = node('input', { id: name, type: 'number', value: display, min, max, step, ...attrs });
   input.addEventListener('change', () => {
     if (input.value === '' || !input.validity.valid) {

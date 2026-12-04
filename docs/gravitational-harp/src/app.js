@@ -51,6 +51,7 @@ let orbitSection = 'planets';
 let selected = null;
 let partId = project.score.parts[0].id;
 let editingDrag = null;
+let touchTap = null;
 let hover = null;
 let timer = 0;
 let frame = 0;
@@ -63,6 +64,9 @@ let rollFresh = true;
 let freeSpan = 30;
 let lastRenderNote = '';
 let settingSystem = false;
+let deferPanel = false;
+let deferredRoll = null;
+let deferTimer = 0;
 
 const audio = new HarpAudio();
 audio.volume(prefs.volume / 100, prefs.muted);
@@ -217,6 +221,12 @@ function dirtyScore() {
 }
 
 function renderPanels({ refreshRoll = true } = {}) {
+  // A number or text field fires change on blur, before the destination
+  // control receives its click. Keep those nodes alive until activation.
+  if (deferPanel) {
+    deferredRoll = Boolean(deferredRoll || refreshRoll);
+    return;
+  }
   $('undo').disabled = undo.length === 0;
   $('redo').disabled = redo.length === 0;
   if (mode !== 'score') renderTitle();
@@ -573,13 +583,15 @@ function updateVolume() {
 
 function pointerDown(event) {
   if (event.button !== 0 || editingDrag) return;
+  if (editedField()) document.activeElement.blur();
   const editing = mode === 'orbits';
   const pointer = stage.pointer(event);
   const hit = stage.hitTest(pointer, editing, selected, event.pointerType === 'touch');
   if (!hit) return;
   if (!editing || hit.type === 'string') {
     if (editing) identify('string', hit.id);
-    if (!editing) previewString(hit.id, hit.u);
+    if (!editing && event.pointerType === 'touch') touchTap = { id: event.pointerId, hit, pointer };
+    else if (!editing) previewString(hit.id, hit.u);
     return;
   }
   event.preventDefault();
@@ -624,6 +636,12 @@ function pointerMove(event) {
 }
 
 function pointerEnd(event) {
+  if (touchTap?.id === event.pointerId) {
+    const { hit, pointer } = touchTap;
+    touchTap = null;
+    const current = stage.pointer(event);
+    if (event.type === 'pointerup' && Math.hypot(current.x - pointer.x, current.y - pointer.y) < 9) previewString(hit.id, hit.u);
+  }
   if (editingDrag?.pointerId !== event.pointerId) return;
   const drag = editingDrag;
   editingDrag = null;
@@ -682,7 +700,35 @@ function downloadProject() {
   report('Project downloaded.');
 }
 
+function editedField() {
+  return document.activeElement?.matches('#score-editor input[type="number"], #score-editor input[type="text"], ' +
+    '#orbit-editor input[type="number"], #orbit-editor input[type="text"]');
+}
+
+function releasePanel() {
+  clearTimeout(deferTimer);
+  deferPanel = false;
+  if (deferredRoll === null) return;
+  const refreshRoll = deferredRoll;
+  deferredRoll = null;
+  renderPanels({ refreshRoll });
+}
+
 function bindControls() {
+  document.addEventListener('pointerdown', event => {
+    if (event.button === 0 && event.target !== document.activeElement && editedField()) deferPanel = true;
+  }, true);
+  document.addEventListener('pointerup', () => {
+    if (deferPanel) deferTimer = setTimeout(releasePanel, 60);
+  }, true);
+  document.addEventListener('pointercancel', releasePanel);
+  document.addEventListener('click', releasePanel);
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Tab' && editedField() && !deferPanel) {
+      deferPanel = true;
+      deferTimer = setTimeout(releasePanel, 0);
+    }
+  }, true);
   for (const tab of instrument.querySelectorAll('[role="tab"]')) tab.addEventListener('click', () => setMode(tab.dataset.mode));
   instrument.querySelector('[role="tablist"]').addEventListener('keydown', event => {
     const modes = ['listen', 'orbits', 'score'];
@@ -771,6 +817,9 @@ function bindControls() {
   reduceMedia.addEventListener('change', requestFrame);
   canvas.addEventListener('pointerdown', pointerDown);
   canvas.addEventListener('pointermove', pointerMove, { passive: true });
+  canvas.addEventListener('touchmove', event => {
+    if (editingDrag && event.cancelable) event.preventDefault();
+  }, { passive: false });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, pointerEnd);
   canvas.addEventListener('pointerleave', () => { if (!editingDrag) { hover = null; requestFrame(); } });
 }

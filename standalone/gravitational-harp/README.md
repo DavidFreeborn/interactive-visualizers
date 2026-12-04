@@ -27,7 +27,7 @@ Use Node 22 or later for the tooling. The site itself is static and has no runti
 
     npm start
 
-Open http://localhost:8000. The browser code lives in the [showcase public directory](../../apps/showcase/public/gravitational-harp). The normal showcase build includes this directory at the published path. The GitHub Pages branch serves it under /interactive-visualizers/gravitational-harp/.
+Open http://localhost:8000. GitHub Pages serves [docs/gravitational-harp](../../docs/gravitational-harp) from the repository’s configured /docs publishing source. All runtime paths work from the repository subdirectory.
 
 For an offline edition, run npm ci and npm run standalone. Open dist/gravitational-harp.html directly in a browser. The edition embeds the application and fonts and also supports project downloads.
 
@@ -46,4 +46,4 @@ The model suite covers Kepler residuals, orbital invariants, analytic and driven
 
 First Light is an original miniature. The other settings adapt the traditional French round Frère Jacques, Pachelbel's Canon in D, the traditional Japanese melody Sakura Sakura and Beethoven's Ode to Joy. The page links to scores and model references in its methodology section.
 
-The locally bundled EB Garamond and Inter fonts ship with their SIL Open Font Licences in the showcase asset directory.
+The locally bundled EB Garamond and Inter fonts ship with their SIL Open Font Licences in the harp’s asset directory.

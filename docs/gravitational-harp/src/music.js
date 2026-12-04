@@ -17,6 +17,8 @@ export const MIDI_MAX = 93;
 export const MAX_NOTES = 512;
 export const MAX_STRINGS = MAX_NOTES;
 export const MAX_PLANETS = 16;
+export const TENSION_MIN = 1e-14;
+export const TENSION_MAX = 1e11;
 
 export const midiFrequency = midi => 440 * 2 ** ((midi - 69) / 12);
 export const frequencyMidi = frequency => 69 + 12 * Math.log2(frequency / 440);

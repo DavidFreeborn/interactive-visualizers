@@ -1,4 +1,4 @@
-import { crossingsBetween, createCrossingIndex, mod } from './orbits.js';
+import { crossingsBetween, createCrossingIndex, nextStableCrossing, lowerBound, mod } from './orbits.js';
 import { eventPart, scoreCrossings } from './compiler.js';
 import { stringFrequency } from './music.js';
 
@@ -70,6 +70,16 @@ export class Transport {
     return { frequency: stringFrequency(string, this.scene.star), position: u, sound: string.sound,
       strength: (part?.volume ?? .72) * (.70 + .30 * Math.sin(Math.PI * u)),
       pan: Math.tanh(.62 * x) * .48 + panner };
+  }
+
+  soundGroup(events, from, to, time, bus) {
+    // Keep crowded chords below the output ceiling while preserving every pitch.
+    const attenuation = Math.min(1, 4 / (to - from));
+    for (let i = from; i < to; i++) {
+      const voice = this.voice(events[i]);
+      voice.strength *= attenuation;
+      this.audio.note(voice, time, bus);
+    }
   }
 
   beginAt(position) {
@@ -161,14 +171,17 @@ export class Transport {
     const limit = this.plan && !this.loop ? Math.min(until, this.plan.duration) : until;
     // After a stalled main thread, skip stale attacks rather than dumping them into one chord.
     const from = Math.max(this.cursor, time - .055 * rate);
-    for (const event of this.crossings(from, limit)) {
-      if (this.isQuiet(event)) continue;
-      this.audio.note(this.voice(event), this.anchorClock + (event.time - this.position) / rate, this.bus);
-      this.recent.push(event);
+    const hits = this.crossings(from, limit).filter(event => !this.isQuiet(event));
+    for (let i = 0; i < hits.length;) {
+      const onset = hits[i].time;
+      let end = i + 1;
+      while (end < hits.length && hits[end].time - onset < 1e-9) end++;
+      this.soundGroup(hits, i, end, this.anchorClock + (onset - this.position) / rate, this.bus);
+      i = end;
     }
+    this.recent.push(...hits);
     this.cursor = Math.max(this.cursor, limit);
-    const old = time - .68 * rate;
-    while (this.recent.length && this.recent[0].time < old) this.recent.shift();
+    this.recent.splice(0, lowerBound(this.recent, time - .68 * rate));
   }
 
   async step() {
@@ -180,9 +193,16 @@ export class Transport {
     if (this.plan) {
       hits = this.crossings(from, this.loop ? from + this.plan.duration + .001 : this.plan.duration);
     } else {
-      for (const span of [.2, 1, 5, 30]) {
-        hits = this.crossings(from, from + Math.min(30, span * this.rateLimit));
-        if (hits.length) break;
+      const stable = nextStableCrossing(this.index, from);
+      if (this.index.drifting.length) {
+        for (const span of [.2, 1, 5, 30]) {
+          const end = Math.min(stable + 1e-8, from + Math.min(30, span * this.rateLimit));
+          hits = this.crossings(from, end);
+          if (hits.length) break;
+        }
+      }
+      if (!hits.length && Number.isFinite(stable)) {
+        hits = this.crossings(Math.max(from, stable - 1e-8), stable + 1e-8);
       }
     }
     if (!hits.length) return [];
@@ -190,8 +210,10 @@ export class Transport {
     this.seek(this.plan ? mod(next, this.plan.duration) : next);
     this.stepped = true;
     const group = hits.filter(event => Math.abs(event.time - next) < 1e-8 && !this.isQuiet(event));
+    const version = this.version;
     const context = await this.audio.open();
-    group.forEach(event => this.audio.note(this.voice(event), context.currentTime + .015));
+    if (version !== this.version) return [];
+    this.soundGroup(group, 0, group.length, context.currentTime + .015);
     return group;
   }
 }

@@ -147,6 +147,8 @@ function spiralTurns(el, phi, lo, hi) {
   const w = t => el.omega * Math.exp(-1.5 * el.rate * t);
   const g = t => spiralAngle(el, t) - phi - Math.atan(el.rate / w(t));
   const turningTime = Math.log(Math.abs(el.omega * Math.SQRT2 / el.rate)) / (1.5 * el.rate);
+  const inRange = turningTime >= lo && turningTime <= hi;
+  const flat = inRange && Math.abs(Math.sin(g(turningTime))) < 2e-13 ? turningTime : null;
   const limits = turningTime > lo && turningTime < hi ? [lo, turningTime, hi] : [lo, hi];
   const roots = [];
   for (let i = 1; i < limits.length; i++) {
@@ -158,10 +160,13 @@ function spiralTurns(el, phi, lo, hi) {
       const base = j * Math.PI;
       const t = Math.abs(ga - base) < 1e-13 ? a : Math.abs(gb - base) < 1e-13 ? b
         : bracketRoot(x => g(x) - base, a, b, ga - base);
+      // At the reversal of g, a stationary point of the projection can be
+      // an inflection. Its derivative has the same sign on both sides.
+      if (flat !== null && Math.abs(t - flat) < 1e-9) continue;
       if (t > lo + 1e-10 && t < hi - 1e-10 && !roots.some(x => Math.abs(x - t) < 1e-10)) roots.push(t);
     }
   }
-  return roots.sort((a, b) => a - b);
+  return { turns: roots.sort((a, b) => a - b), flat };
 }
 
 export function radialExtent(string) {
@@ -190,16 +195,20 @@ export function spiralCrossings(el, string, from, until, extent = radialExtent(s
     const point = orbitPosition(el, time);
     return nx * point.x + ny * point.y - offset;
   };
-  const turns = [start, ...spiralTurns(el, phi, start, end), end];
+  const turning = spiralTurns(el, phi, start, end);
+  const turns = [start, ...turning.turns, end];
   const events = [];
   const eps = 5e-14 * Math.max(1, Math.abs(offset), el.a);
+  const stationaryHit = turning.flat !== null && Math.abs(value(turning.flat)) <= eps ? turning.flat : null;
   for (let i = 1; i < turns.length; i++) {
     const lo = turns[i - 1];
     const hi = turns[i];
     const flo = value(lo);
     const fhi = value(hi);
     let time;
-    if (Math.abs(flo) <= eps && i === 1) {
+    if (stationaryHit !== null && stationaryHit >= lo && stationaryHit < hi) {
+      time = stationaryHit;
+    } else if (Math.abs(flo) <= eps && i === 1) {
       const theta = spiralAngle(el, lo) - phi;
       const derivative = el.rate * Math.cos(theta) - el.omega * Math.exp(-1.5 * el.rate * lo) * Math.sin(theta);
       if (Math.abs(derivative) > 1e-11) time = lo;
@@ -266,6 +275,19 @@ export function repeatCrossings(events, period, start, end, output) {
       if (absolute >= start) output.push({ ...event, time: absolute });
     }
   }
+}
+
+export function nextStableCrossing(index, from) {
+  let next = Infinity;
+  for (const { period, events } of index.stable) {
+    let cycle = Math.max(0, Math.floor(from / period));
+    const offset = cycle * period;
+    let i = Math.max(0, lowerBound(events, from - offset) - 1);
+    while (i < events.length && offset + events[i].time < from) i++;
+    if (i === events.length) { cycle++; i = 0; }
+    next = Math.min(next, cycle * period + events[i].time);
+  }
+  return next;
 }
 
 export function crossingsBetween(index, start, end) {

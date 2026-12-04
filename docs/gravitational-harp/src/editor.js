@@ -1,5 +1,5 @@
 import { METERS, MIDI_MIN, MIDI_MAX, SOUNDS, MAX_PLANETS, MAX_STRINGS,
-  parseNote, noteLabel, pitchInfo, stringLength } from './music.js';
+  parseNote, noteLabel, pitchInfo, stringLength, TENSION_MIN, TENSION_MAX } from './music.js';
 import { ORBIT_KINDS, DIVISIONS } from './project.js';
 import { elements, periodAt } from './orbits.js';
 import { button, node, numberInput, textInput, field, grid, select, toggle, paragraph, replaceKeepingFocus } from './ui.js';
@@ -76,7 +76,7 @@ function stringFields(string, star, actions) {
     grid(field('Tune to note', textInput('string-note', noteLabel(string.midi), tune, { maxLength: 4, spellcheck: false, autocomplete: 'off' })),
       field('Sound', select('string-sound', options(SOUNDS), string.sound, change('sound'))),
       labelledNumber('Diameter (mm)', 'string-diameter', string.diameter, change('diameter'), .08, 4),
-      labelledNumber('Tension (N)', 'string-tension', string.tension, value => actions.string(string.id, { tension: value, tuningLocked: false }), 1e-10, 2e9, 'any', false, 10)),
+      labelledNumber('Tension (N)', 'string-tension', string.tension, value => actions.string(string.id, { tension: value, tuningLocked: false }), TENSION_MIN, TENSION_MAX, 'any', false, 10)),
     toggle('string-lock', 'Keep pitch when the length changes', string.tuningLocked,
       value => actions.string(string.id, value ? { tuningLocked: true, midi: Math.min(MIDI_MAX, Math.max(MIDI_MIN, pitch.midi)) } : { tuningLocked: false })),
     advanced('string-advanced', 'Anchors and material', [

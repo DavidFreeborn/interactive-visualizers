@@ -264,7 +264,10 @@ export function verifyScore(scene, score, crossingIndex = createCrossingIndex(sc
   }
   const doubled = [...expected, ...expected.map(note => ({ ...note, step: note.step + ticks }))].sort(sort);
   observed.sort(sort);
-  if (observed.length !== doubled.length || observed.some((hit, i) => sort(hit, doubled[i]) !== 0)) return null;
+  if (observed.length !== doubled.length || observed.some((hit, i) => {
+    const target = doubled[i];
+    return hit.step !== target.step || hit.midi !== target.midi || hit.partId !== target.partId;
+  })) return null;
   return {
     duration,
     maxTimeError,

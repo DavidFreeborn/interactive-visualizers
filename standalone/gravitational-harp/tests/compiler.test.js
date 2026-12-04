@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compileScore, maximumMatching, scoreCrossings, verifyScore, eventPart } from '../../../apps/showcase/public/gravitational-harp/src/compiler.js';
-import { PRESETS, presetScore, emptyScore, changeGrid } from '../../../apps/showcase/public/gravitational-harp/src/presets.js';
-import { readProject, projectForScore, orbitStudy } from '../../../apps/showcase/public/gravitational-harp/src/project.js';
-import { midiFrequency, stringFrequency, loopSeconds, loopTicks, tickSeconds } from '../../../apps/showcase/public/gravitational-harp/src/music.js';
+import { compileScore, maximumMatching, scoreCrossings, verifyScore, eventPart } from '../../../docs/gravitational-harp/src/compiler.js';
+import { PRESETS, presetScore, emptyScore, changeGrid } from '../../../docs/gravitational-harp/src/presets.js';
+import { readProject, projectForScore, orbitStudy } from '../../../docs/gravitational-harp/src/project.js';
+import { midiFrequency, stringFrequency, loopSeconds, loopTicks, tickSeconds, tunedString } from '../../../docs/gravitational-harp/src/music.js';
 
 function brute(graph, mask = (1 << graph.length) - 1) {
   if (!mask) return 0;
@@ -116,6 +116,15 @@ test('project rejects invalid and unverified edits; preserves a manual orbit stu
   const offTune = structuredClone(project);
   offTune.scene.strings[0].tension *= 1.0003;
   assert.throws(() => verify(offTune), /verified/);
+  const missingPart = structuredClone(project);
+  delete missingPart.scene.strings[0].partId;
+  assert.throws(() => verify(missingPart), /verified score geometry/);
+  const mutedVoice = structuredClone(project);
+  mutedVoice.scene.voices[0].muted = true;
+  assert.throws(() => verify(mutedVoice), /verified score voices/);
+  const legacy = structuredClone(project);
+  delete legacy.scene.voices;
+  assert.deepEqual(verify(legacy).scene.voices, project.scene.voices);
   const manual = { ...project, scene: orbitStudy(), builtScore: null };
   assert.equal(verify(manual).scene.planets[2].kind, 'spiral');
 });
@@ -126,4 +135,20 @@ test('changing grid remaps beats and reports notes outside the new grid', () => 
   const changed = changeGrid(score, { division: 4, bars: 2 });
   assert.deepEqual(changed.score.parts[0].notes, [{ step: 2, midi: 60 }, { step: 16, midi: 62 }]);
   assert.equal(changed.removed, 1);
+});
+
+test('locked strings at both acoustic extremes remain portable', () => {
+  const project = projectForScore(presetScore());
+  for (const example of [
+    { geometry: { a: { x: 0, y: 1 }, b: { x: .003, y: 1 } }, material: 'nylon', diameter: .08, scale: .001, midi: 33 },
+    { geometry: { a: { x: 10, y: 10 }, b: { x: -10, y: -10 } }, material: 'steel', diameter: 4, scale: 6, midi: 93 },
+  ]) {
+    const star = { ...project.scene.star, metresPerUnit: example.scale };
+    const string = tunedString({ ...example.geometry, material: example.material, diameter: example.diameter,
+      id: 'edge-string', sound: 'harp', tuningLocked: true }, star, example.midi);
+    const input = { ...project, scene: { star, planets: [], strings: [string], voices: [] }, builtScore: null };
+    const loaded = readProject(JSON.stringify(input));
+    assert.equal(loaded.scene.strings[0].tension, string.tension);
+    assert.ok(Math.abs(stringFrequency(loaded.scene.strings[0], star) - midiFrequency(example.midi)) < 1e-8);
+  }
 });
