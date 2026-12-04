@@ -79,6 +79,18 @@ test('the Christmas round uses four planets on one ring and shares its strings',
   assert.equal(plan.scene.strings.length * 4, single.scene.strings.length);
 });
 
+test('the party set preserves swing and Trepak’s octave change', () => {
+  const score = id => presetScore(PRESETS.find(p => p.id === id));
+  const swing = score('jingle-bells-swing');
+  const phrase = swing.parts[0].notes.filter(note => note.step >= 69 && note.step <= 72);
+  assert.deepEqual(phrase.map(note => note.step), [69, 71, 72]);
+  assert.deepEqual(swing.parts[1].notes.slice(0, 4).map(note => note.step), [0, 3, 6, 9]);
+  assert.deepEqual(swing.parts[2].notes.filter(note => note.step < 12).map(note => note.step), [3, 3, 9, 9]);
+  const trepak = score('trepak').parts[0].notes;
+  assert.equal(trepak[0].midi, 79);
+  assert.deepEqual(trepak.find(note => note.step === 64), { step: 64, midi: 91 });
+});
+
 test('a regular repeating score needs one carrier and one string per distinct tone', () => {
   const score = emptyScore();
   score.parts[0].notes = Array.from({ length: loopTicks(score) }, (_, step) =>

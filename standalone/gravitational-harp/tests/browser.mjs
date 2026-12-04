@@ -232,6 +232,63 @@ try {
     }
   });
 
+  await check('the 15-piece party set is playable, browsable and separate from Christmas', async () => {
+    const partyContext = await browser.newContext({ viewport: base, acceptDownloads: true });
+    try {
+      const party = await partyContext.newPage();
+      party.on('pageerror', error => errors.push(error.message));
+      party.on('response', res => { if (res.status() >= 400) errors.push(res.status() + ' ' + res.url()); });
+      await party.goto(url + '?collection=party');
+      await waitText(party, '#scene-title', 'Jingle Bells Swing');
+      await testAxe(party, 'Party collection');
+      await shot(party, 'party');
+      await btn('Play', party).click();
+      await party.waitForFunction(() => document.getElementById('seek').valueAsNumber > .25);
+      await btn('Christmas', party).click();
+      assert.equal(await party.locator('#repertoire-range').innerText(), '1–5 of 40');
+      assert.ok(await btn('Pause', party).isVisible());
+      assert.equal(await party.locator('#scene-title').innerText(), 'Jingle Bells Swing');
+      await btn('Pause', party).click();
+      await btn('Christmas party', party).press('Space');
+      assert.equal(await btn('Christmas party', party).getAttribute('aria-pressed'), 'true');
+      const ids = new Set();
+      for (let start = 1; start <= 15; start += 5) {
+        assert.equal(await party.locator('#repertoire-range').innerText(), start + '–' + (start + 4) + ' of 15');
+        for (const item of await party.locator('.preset').all()) {
+          ids.add(await item.getAttribute('data-preset'));
+          const title = await item.locator('.preset-name').innerText();
+          await item.click();
+          assert.equal(await party.locator('#scene-title').innerText(), title);
+          assert.equal(await item.getAttribute('aria-pressed'), 'true');
+        }
+        if (start < 11) await btn('Next pieces', party).press('Enter');
+      }
+      assert.equal(ids.size, 15);
+      assert.ok(await btn('Next pieces', party).isDisabled());
+      await party.waitForFunction(() => JSON.parse(localStorage.getItem('gravitational-harp/project/v1'))?.builtScore?.preset
+        === 'reindeer-polka');
+      await party.goto(url);
+      assert.equal(await btn('Christmas party', party).getAttribute('aria-pressed'), 'true');
+      assert.ok(await party.locator('[data-preset="reindeer-polka"][aria-pressed="true"]').isVisible());
+      const [file] = await Promise.all([party.waitForEvent('download'), btn('Save', party).click()]);
+      const bytes = await readFile(await file.path());
+      await btn('Christmas', party).click();
+      await party.locator('#project-file').setInputFiles({ name: 'reindeer.harp.json', mimeType: 'application/json', buffer: bytes });
+      await waitText(party, '#status', 'Opened');
+      assert.equal(await party.locator('#repertoire-range').innerText(), '11–15 of 15');
+      assert.ok(await party.locator('[data-preset="reindeer-polka"][aria-pressed="true"]').isVisible());
+      for (const [width, height] of [[1366, 680], [820, 1080], [390, 844], [320, 640]]) {
+        await party.setViewportSize({ width, height });
+        assert.equal(await party.evaluate(() => document.documentElement.scrollWidth), width);
+        assert.ok(await btn('Christmas party', party).isVisible());
+        await shot(party, 'party-' + width);
+      }
+      await testAxe(party, 'Party at 320 pixels');
+    } finally {
+      await partyContext.close();
+    }
+  });
+
   await check('orbital study, numeric controls, planet dragging and undo/redo', async () => {
     await tab('Orbits').click();
     await btn('Orbit study').click();
@@ -330,6 +387,9 @@ try {
     await page.goto(url + '?collection=christmas');
     await waitText(page, '#scene-title', 'Browser test round');
     assert.equal(await btn('Christmas').getAttribute('aria-pressed'), 'true');
+    await page.goto(url + '?collection=party');
+    await waitText(page, '#scene-title', 'Browser test round');
+    assert.equal(await btn('Christmas party').getAttribute('aria-pressed'), 'true');
     await btn('All year').click();
   });
 

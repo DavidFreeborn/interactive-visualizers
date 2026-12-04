@@ -19,15 +19,17 @@ const seek = $('seek');
 const volume = $('volume');
 const reduceMedia = matchMedia('(prefers-reduced-motion: reduce)');
 const workbench = instrument.querySelector('.workbench');
-const christmasLink = new URLSearchParams(location.search).get('collection') === 'christmas';
 const playlists = {
-  standard: PRESETS.filter(preset => preset.collection !== 'christmas'),
+  standard: PRESETS.filter(preset => !preset.collection),
   christmas: PRESETS.filter(preset => preset.collection === 'christmas'),
+  party: PRESETS.filter(preset => preset.collection === 'party'),
 };
+const requestedCollection = new URLSearchParams(location.search).get('collection');
+const linkedCollection = Object.hasOwn(playlists, requestedCollection) ? requestedCollection : null;
 const itemsPerPage = 5;
 
 function starterProject() {
-  if (christmasLink) return projectForScore(presetScore(playlists.christmas[0]));
+  if (linkedCollection) return projectForScore(presetScore(playlists[linkedCollection][0]));
   return firstProject();
 }
 
@@ -53,7 +55,7 @@ function loadPrefs() {
 
 const initial = restoreProject();
 let project = initial.project;
-let repertoireCollection = christmasLink ? 'christmas' : activeCollection();
+let repertoireCollection = linkedCollection ?? activeCollection();
 let repertoirePage = activeRepertoirePage();
 let renderedRepertoire = '';
 
@@ -175,7 +177,7 @@ function walkHistory(direction) {
 }
 
 function activeCollection() {
-  return PRESETS.find(preset => preset.id === project.builtScore?.preset)?.collection === 'christmas' ? 'christmas' : 'standard';
+  return PRESETS.find(preset => preset.id === project.builtScore?.preset)?.collection ?? 'standard';
 }
 
 function activeRepertoirePage() {
@@ -808,8 +810,9 @@ function bindControls() {
     event.preventDefault();
     setMode(modes[next], true);
   });
-  $('repertoire-standard').addEventListener('click', () => browseCollection('standard'));
-  $('repertoire-christmas').addEventListener('click', () => browseCollection('christmas'));
+  for (const collection of Object.keys(playlists)) {
+    $('repertoire-' + collection).addEventListener('click', () => browseCollection(collection));
+  }
   $('repertoire-prev').addEventListener('click', () => browseRepertoirePage(-1));
   $('repertoire-next').addEventListener('click', () => browseRepertoirePage(1));
   $('edit-score').addEventListener('click', () => setMode('score', true));
