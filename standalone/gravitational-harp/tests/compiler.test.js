@@ -189,6 +189,24 @@ test('the two new marches keep their fanfare and swung chorus pitches', () => {
     [[0, 67], [2, 72], [3, 64], [6, 69], [9, 67]]);
 });
 
+test('the modern Christmas arrangements keep their hooks and play on distinct orbits', () => {
+  for (const [id, notes, licence] of [
+    ['chiron-beta-prime', [[0, 69], [2, 71], [4, 73], [7, 69]], 'CC BY-NC 3.0'],
+    ['the-magic-season', [[0, 76], [5, 78], [8, 76], [10, 74]], 'CC BY 4.0'],
+    ['snow-globe-people', [[0, 73], [0, 77], [0, 80], [8, 70]], 'CC BY 4.0'],
+  ]) {
+    const preset = PRESETS.find(piece => piece.id === id);
+    const score = presetScore(preset);
+    assert.equal(preset.collection, 'party');
+    assert.ok(preset.source.startsWith('https://'));
+    assert.equal(preset.licence.label, licence);
+    assert.deepEqual(score.parts[0].notes.slice(0, 4).map(({ step, midi }) => [step, midi]), notes);
+    const plan = compileScore(score);
+    assert.ok(plan.rings > 1);
+    assert.ok(plan.events.length > plan.scene.strings.length * 2);
+  }
+});
+
 test('a regular repeating score needs one carrier and one string per distinct tone', () => {
   const score = emptyScore();
   score.parts[0].notes = Array.from({ length: loopTicks(score) }, (_, step) =>

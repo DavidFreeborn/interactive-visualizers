@@ -320,7 +320,16 @@ function renderPanels({ refreshRoll = true } = {}) {
   if (preset?.source) {
     const link = source.querySelector('a');
     link.href = preset.source;
-    setText(link, preset.title + ' · source score');
+    setText(link, preset.title + (preset.licence ? ' · original recording' : ' · source score'));
+  }
+  const licence = $('seasonal-licence');
+  if (licence) {
+    licence.hidden = !preset?.licence;
+    if (preset?.licence) {
+      const link = licence.querySelector('a');
+      link.href = preset.licence.url;
+      setText(link, preset.licence.label);
+    }
   }
   if (mode !== 'score') renderTitle();
   if (mode === 'listen') renderRepertoire();
@@ -789,7 +798,12 @@ async function openProject(file) {
 function downloadProject() {
   const title = (project.builtScore?.title ?? project.score.title).normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
   const stem = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-+|-+$)/g, '') || 'gravitational-harp';
-  const file = new Blob([JSON.stringify(project, null, 2) + '\n'], { type: 'application/json' });
+  const presetId = project.builtScore?.preset ?? project.score.preset;
+  const preset = PRESETS.find(piece => piece.id === presetId);
+  const download = preset?.licence ? { ...project, musicAttribution: {
+    title: preset.title, credit: preset.credit, source: preset.source, licence: preset.licence.url, adaptation: 'Harp arrangement',
+  } } : project;
+  const file = new Blob([JSON.stringify(download, null, 2) + '\n'], { type: 'application/json' });
   const url = URL.createObjectURL(file);
   const anchor = node('a', { href: url, download: stem + '.harp.json' });
   anchor.click();
