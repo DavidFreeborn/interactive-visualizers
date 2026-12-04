@@ -11,7 +11,7 @@ Gravitational Harp is an orbital music box. A planet plucks a tuned string when 
 - **Score** is a four-part piano roll. Set the metre, tempo, subdivisions and number of bars. A column can contain chords or independent attacks from different parts. Empty cells make rests. The grid represents onsets, with each pluck decaying naturally. Play builds any changed score before starting. Build orbits shows the resulting system.
 - **Open** and **Save** read and write versioned .harp.json files containing the drawn system and draft score. Undo and redo cover edits during the current page session. The last project is restored on the same browser and origin where local storage is available. The application uses no accounts, analytics or external assets.
 
-The Christmas garland and colour palette are on by default. The Decorations button above the instrument switches the theme, and the browser remembers the choice.
+The Christmas garland, glass ornaments and snowfall are on by default. The Decorations button above the instrument switches the theme, and the browser remembers the choice. The snowfall stays still when reduced motion is enabled.
 
 Space plays and pauses outside form controls. In the piano roll, arrow keys move between cells, Enter or Space edits the current cell, and Page Up and Page Down select a bar. Tab reaches the labelled controls. Movement and trails respond to the operating system's reduced-motion preference. Playback pauses when the tab becomes hidden.
 

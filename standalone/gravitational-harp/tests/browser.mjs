@@ -97,6 +97,9 @@ try {
     assert.equal(await page.locator('#piece-planets').innerText(), '2');
     assert.equal(await page.locator('#piece-strings').innerText(), '30');
     assert.equal(await btn('Christmas decorations').getAttribute('aria-pressed'), 'true');
+    const snow = page.locator('.header-snow');
+    assert.ok(await snow.isVisible());
+    assert.equal(await snow.evaluate(el => getComputedStyle(el, '::before').animationName), 'snowdrift');
     const canvas = await page.locator('#sky').evaluate(el => [el.width, el.height]);
     assert.ok(canvas[0] > 800 && canvas[1] > 430);
     await testAxe(page, 'Listen');
@@ -115,7 +118,10 @@ try {
       await festive.goto(url + '?collection=party');
       const toggle = btn('Christmas decorations', festive);
       const garland = festive.locator('#garland');
+      const snow = festive.locator('.header-snow');
       assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+      assert.ok(await snow.isVisible());
+      assert.equal(await snow.evaluate(el => getComputedStyle(el, '::before').animationName), 'none');
       assert.equal(await festive.locator('#volume').inputValue(), '37');
       assert.equal(await btn('Loop', festive).getAttribute('aria-pressed'), 'false');
       await festive.waitForFunction(() => {
@@ -133,6 +139,7 @@ try {
       await toggle.press('Enter');
       assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
       assert.ok(await garland.isHidden());
+      assert.ok(await snow.isHidden());
       assert.equal(await pixels(sky), before);
       await shot(festive, 'decorations-off');
       await festive.reload();
@@ -155,6 +162,11 @@ try {
         await festive.setViewportSize({ width, height });
         assert.equal(await festive.evaluate(() => document.documentElement.scrollWidth), width);
         assert.ok(await toggle.isVisible());
+        const [bough, stage, subtitle] = await Promise.all([
+          garland.boundingBox(), festive.locator('#stage').boundingBox(), festive.locator('.masthead p').boundingBox(),
+        ]);
+        assert.ok(bough.y + bough.height < stage.y);
+        assert.ok(bough.y >= subtitle.y + subtitle.height);
         await shot(festive, 'decorations-' + width);
       }
       await testAxe(festive, 'Decorations on at 320 px');
