@@ -45,13 +45,19 @@
             <button type="button" role="tab" id="tab-orbits" aria-controls="panel-orbits" aria-selected="false" tabindex="-1" data-mode="orbits">Orbits</button>
             <button type="button" role="tab" id="tab-score" aria-controls="panel-score" aria-selected="false" tabindex="-1" data-mode="score">Score</button>
           </div>
-          <div class="history" role="group" aria-label="Edit history">
-            <button type="button" id="undo" class="icon-btn" aria-label="Undo" title="Undo (Ctrl/⌘ Z)" disabled><span data-icon="undo" aria-hidden="true"></span></button>
-            <button type="button" id="redo" class="icon-btn" aria-label="Redo" title="Redo (Ctrl/⌘ Shift Z)" disabled><span data-icon="redo" aria-hidden="true"></span></button>
+          <div class="mode-actions">
+            <button type="button" id="decorations" class="icon-btn decorations-toggle" aria-label="Christmas decorations" aria-pressed="true" title="Christmas decorations">
+              <span data-icon="snowflake" aria-hidden="true"></span>Decorations
+            </button>
+            <div class="history" role="group" aria-label="Edit history">
+              <button type="button" id="undo" class="icon-btn" aria-label="Undo" title="Undo (Ctrl/⌘ Z)" disabled><span data-icon="undo" aria-hidden="true"></span></button>
+              <button type="button" id="redo" class="icon-btn" aria-label="Redo" title="Redo (Ctrl/⌘ Shift Z)" disabled><span data-icon="redo" aria-hidden="true"></span></button>
+            </div>
           </div>
         </div>
         <div class="workspace">
           <div class="workbench">
+            <canvas id="garland" class="garland" aria-hidden="true" hidden></canvas>
             <div id="stage" class="stage">
               <canvas id="sky" role="img" aria-label="Top-down view of the star, planetary orbits, and strings." aria-describedby="sky-description">
                 A star and planets with strings between fixed anchors. Use Orbits to edit the system with labelled controls.

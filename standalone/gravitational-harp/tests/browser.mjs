@@ -96,10 +96,76 @@ try {
     assert.equal(await page.locator('.preset').count(), 5);
     assert.equal(await page.locator('#piece-planets').innerText(), '2');
     assert.equal(await page.locator('#piece-strings').innerText(), '30');
+    assert.equal(await btn('Christmas decorations').getAttribute('aria-pressed'), 'true');
     const canvas = await page.locator('#sky').evaluate(el => [el.width, el.height]);
     assert.ok(canvas[0] > 800 && canvas[1] > 430);
     await testAxe(page, 'Listen');
     await shot(page, 'first');
+  });
+
+  await check('default decorations, keyboard toggle and saved preference', async () => {
+    const festiveContext = await browser.newContext({ viewport: base, reducedMotion: 'reduce' });
+    try {
+      await festiveContext.addInitScript(() => {
+        const key = 'gravitational-harp/preferences/v1';
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ volume: 37, loop: false }));
+      });
+      const festive = await festiveContext.newPage();
+      festive.on('pageerror', error => errors.push(error.message));
+      await festive.goto(url + '?collection=party');
+      const toggle = btn('Christmas decorations', festive);
+      const garland = festive.locator('#garland');
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+      assert.equal(await festive.locator('#volume').inputValue(), '37');
+      assert.equal(await btn('Loop', festive).getAttribute('aria-pressed'), 'false');
+      await festive.waitForFunction(() => {
+        const canvas = document.getElementById('garland');
+        return !canvas.hidden && canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some(value => value > 0);
+      });
+      await festive.evaluate(async () => {
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      const pixels = locator => locator.evaluate(canvas => canvas.toDataURL());
+      const sky = festive.locator('#sky');
+      const before = await pixels(sky);
+      await shot(festive, 'decorations-on');
+      await toggle.press('Enter');
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+      assert.ok(await garland.isHidden());
+      assert.equal(await pixels(sky), before);
+      await shot(festive, 'decorations-off');
+      await festive.reload();
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+      assert.ok(await garland.isHidden());
+      await btn('Play', festive).click();
+      await toggle.press('Space');
+      await festive.waitForFunction(() => document.getElementById('seek').valueAsNumber > .40);
+      assert.ok(await btn('Pause', festive).isVisible());
+      const decoration = await pixels(garland);
+      await festive.waitForFunction(() => document.getElementById('seek').valueAsNumber > .75);
+      assert.equal(await pixels(garland), decoration);
+      await btn('Pause', festive).click();
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+      await festive.waitForFunction(() => JSON.parse(localStorage.getItem('gravitational-harp/preferences/v1'))?.decorations === true);
+      await festive.reload();
+      assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+      assert.ok(await garland.isVisible());
+      for (const [width, height] of [[1366, 680], [820, 1080], [390, 844], [320, 640]]) {
+        await festive.setViewportSize({ width, height });
+        assert.equal(await festive.evaluate(() => document.documentElement.scrollWidth), width);
+        assert.ok(await toggle.isVisible());
+        await shot(festive, 'decorations-' + width);
+      }
+      await testAxe(festive, 'Decorations on at 320 px');
+      await tab('Score', festive).click();
+      assert.ok(await garland.isVisible());
+      await toggle.click();
+      assert.ok(await garland.isHidden());
+      assert.ok(await festive.locator('#score-title').isVisible());
+    } finally {
+      await festiveContext.close();
+    }
   });
 
   await check('play, pause, restart, next pluck, speed, scrubbing, loop and volume', async () => {
@@ -142,6 +208,7 @@ try {
     await btn('Expand instrument').click();
     await btn('Exit expanded view').waitFor();
     assert.equal(await page.locator('.workbench.expanded').count(), 1);
+    assert.ok(await page.locator('.workbench.expanded #garland').isVisible());
     await btn('Exit expanded view').click();
     await btn('Expand instrument').waitFor();
     assert.equal(await page.locator('.workbench.expanded').count(), 0);

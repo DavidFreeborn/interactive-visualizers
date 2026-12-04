@@ -10,11 +10,13 @@ import { OrbitalStage } from './stage.js';
 import { PianoRoll } from './roll.js';
 import { renderOrbits, renderScoreControls } from './editor.js';
 import { node, icon, button, sliderFill } from './ui.js';
+import { observeGarland } from './garland.js';
 
 const $ = id => document.getElementById(id);
 const instrument = $('instrument');
 const stageWrap = $('stage');
 const canvas = $('sky');
+const garland = $('garland');
 const seek = $('seek');
 const volume = $('volume');
 const reduceMedia = matchMedia('(prefers-reduced-motion: reduce)');
@@ -49,6 +51,7 @@ function loadPrefs() {
   return {
     volume: Number.isFinite(saved.volume) ? clamp(saved.volume, 0, 100) : 74,
     muted: saved.muted === true, loop: saved.loop !== false,
+    decorations: saved.decorations !== false,
     rate: [.5, .75, 1, 1.25, 1.5, 2].includes(saved.rate) ? saved.rate : 1,
   };
 }
@@ -127,6 +130,12 @@ function saveLocally() {
 function queueSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveLocally, 150);
+}
+
+function renderDecorations() {
+  document.body.toggleAttribute('data-decorations', prefs.decorations);
+  $('decorations').setAttribute('aria-pressed', String(prefs.decorations));
+  garland.hidden = !prefs.decorations;
 }
 
 function remember() {
@@ -855,6 +864,11 @@ function bindControls() {
   volume.addEventListener('input', () => { prefs.volume = volume.valueAsNumber; updateVolume(); });
   $('undo').addEventListener('click', () => walkHistory(-1));
   $('redo').addEventListener('click', () => walkHistory(1));
+  $('decorations').addEventListener('click', () => {
+    prefs.decorations = !prefs.decorations;
+    renderDecorations();
+    queueSave();
+  });
   $('fit-view').addEventListener('click', () => stage.fit(transport.renderTime));
   $('full-view').addEventListener('click', () => expand(!expanded));
   $('open-project').addEventListener('click', () => $('project-file').click());
@@ -899,6 +913,8 @@ function bindControls() {
 
 fillIcons();
 bindControls();
+renderDecorations();
+observeGarland(garland);
 updateVolume();
 stage.resize();
 setSystem({ fit: true });
