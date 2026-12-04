@@ -671,6 +671,41 @@ try {
     console.log('Recorded audio measurement', JSON.stringify(result));
   });
 
+  await check('512 closely spaced plucks stay below clipping at maximum volume', async () => {
+    const peaks = await page.evaluate(async () => {
+      const { HarpAudio } = await import('./src/audio.js');
+      const { compileScore } = await import('./src/compiler.js');
+      const { emptyScore } = await import('./src/presets.js');
+      const { Transport } = await import('./src/transport.js');
+      const score = { ...emptyScore(), bars: 4, bpm: 240, meter: '4/4', division: 4 };
+      const notes = Array.from({ length: 64 }, (_, step) => [{ step, midi: 47 }, { step, midi: 54 }]).flat();
+      score.parts = Array.from({ length: 4 }, (_, i) => ({ id: 'stress-' + i, name: 'Part ' + (i + 1),
+        volume: 1, muted: false, sound: 'harp', notes }));
+      const plan = compileScore(score);
+      const render = async recorded => {
+        const context = new OfflineAudioContext(2, 48000 * 4, 48000);
+        const instrument = new HarpAudio(context);
+        instrument.volume(1);
+        if (recorded && !await instrument.loadBank()) throw new Error('Could not decode the stress-test sample bank');
+        const transport = new Transport(instrument, () => {});
+        transport.setSystem(plan.scene, score, plan);
+        const hits = plan.events;
+        for (let from = 0; from < hits.length;) {
+          let to = from + 1;
+          while (to < hits.length && hits[to].time === hits[from].time) to++;
+          transport.soundGroup(hits, from, to, .052 + hits[from].time / 2);
+          from = to;
+        }
+        const output = await context.startRendering();
+        return Math.max(...[0, 1].map(ch => output.getChannelData(ch).reduce((peak, x) => Math.max(peak, Math.abs(x)), 0)));
+      };
+      return { count: plan.events.length, recorded: await render(true), synthesised: await render(false) };
+    });
+    assert.equal(peaks.count, 512);
+    assert.ok([peaks.recorded, peaks.synthesised].every(peak => peak > .1 && peak < .98), JSON.stringify(peaks));
+    console.log('Dense audio measurement', JSON.stringify(peaks));
+  });
+
   await check('animation timing during a three-part performance', async () => {
     await page.locator('[data-preset="frere-jacques"]').click();
     await btn('Restart').click();

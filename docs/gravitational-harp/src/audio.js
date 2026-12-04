@@ -104,15 +104,23 @@ export class HarpAudio {
     this.reverb.buffer = roomImpulse(context);
     const wet = context.createGain();
     wet.gain.value = .45;
-    const limiter = context.createDynamicsCompressor();
-    limiter.threshold.value = -10;
-    limiter.knee.value = 12;
-    limiter.ratio.value = 5;
-    limiter.attack.value = .008;
-    limiter.release.value = .23;
+    const compressor = context.createDynamicsCompressor();
+    compressor.threshold.value = -10;
+    compressor.knee.value = 12;
+    compressor.ratio.value = 5;
+    compressor.attack.value = .008;
+    compressor.release.value = .23;
+    // Leave normal performances linear and catch peaks during dense, loud playback.
+    const ceiling = context.createWaveShaper();
+    ceiling.curve = Float32Array.from({ length: 1025 }, (_, index) => {
+      const sample = index / 512 - 1;
+      const over = Math.max(0, Math.abs(sample) - .78);
+      return sample - Math.sign(sample) * over ** 2 / .44;
+    });
+    ceiling.oversample = '2x';
     this.input.connect(this.master);
     this.input.connect(this.reverb).connect(wet).connect(this.master);
-    this.master.connect(limiter).connect(context.destination);
+    this.master.connect(compressor).connect(ceiling).connect(context.destination);
   }
 
   async open() {
