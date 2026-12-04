@@ -180,10 +180,12 @@ export class OrbitalStage {
     ctx.font = '10px Inter, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('90°', cx, cy - radius - 17);
-    ctx.fillText('270°', cx, cy + radius + 16);
-    ctx.fillText('0°', cx + radius + 18, cy);
-    ctx.fillText('180°', cx - radius - 18, cy);
+    if (w >= 480) {
+      ctx.fillText('90°', cx, cy - radius - 17);
+      ctx.fillText('270°', cx, cy + radius + 16);
+      ctx.fillText('0°', cx + radius + 18, cy);
+      ctx.fillText('180°', cx - radius - 18, cy);
+    }
 
     const scaleValue = this.radius > 5 ? 2 : this.radius > 2.6 ? 1 : this.radius > 1.05 ? .5 : .25;
     const bar = scaleValue * this.scale;

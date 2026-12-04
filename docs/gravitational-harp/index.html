@@ -123,6 +123,15 @@
           <aside class="sidebar" aria-label="Instrument settings">
             <div id="panel-listen" class="side-panel repertoire" role="tabpanel" aria-labelledby="tab-listen" tabindex="0">
               <div class="panel-head"><h2>Repertoire</h2></div>
+              <div class="subsections repertoire-collections" role="group" aria-label="Repertoire collections">
+                <button type="button" id="repertoire-standard" aria-pressed="true">All year</button>
+                <button type="button" id="repertoire-christmas" aria-pressed="false">Christmas</button>
+              </div>
+              <nav id="repertoire-pagination" class="repertoire-pagination" aria-label="Repertoire pages" hidden>
+                <button type="button" id="repertoire-prev" class="icon-btn" aria-label="Previous pieces" title="Previous pieces"><span data-icon="left" aria-hidden="true"></span></button>
+                <output id="repertoire-range" aria-live="polite"></output>
+                <button type="button" id="repertoire-next" class="icon-btn" aria-label="Next pieces" title="Next pieces"><span data-icon="right" aria-hidden="true"></span></button>
+              </nav>
               <div id="preset-list" class="preset-list"></div>
               <div class="piece-details">
                 <p id="piece-description"></p>
@@ -170,6 +179,7 @@
             <p>The piano roll sets pitch and onset for each pluck. Each note rings according to its string voice. Empty cells set rests. A score can have up to four parts and sixteen bars. In 6/8, tempo counts dotted-quarter beats.</p>
             <p>The compiler tests partitions of the active parts into circular orbits whose periods divide the score loop. Within each ring it pairs as many compatible attacks of the same pitch and part as possible, so a string can sound at both of its crossings. Exact cyclic canons can share one set of strings across phase-shifted co-orbital planets. Automatic layout minimises the sum of planets and strings among those candidates. It checks the resulting pitches, timings and absence of extra crossings over two loops.</p>
             <p><a href="https://www.loc.gov/item/2021668114/">Beethoven · Ninth Symphony</a> · <a href="https://imslp.org/wiki/Canon_and_Gigue_in_D_major,_P.37_(Pachelbel,_Johann)">Pachelbel · Canon and Gigue</a> · <a href="https://www.jshaw.co.uk/c92">Sakura Sakura · 1888 source and transcription</a></p>
+            <p id="seasonal-score-source" hidden><a></a></p>
           </section>
           <section>
             <h2>Controls</h2>

@@ -6,7 +6,7 @@ Gravitational Harp is an orbital music box. A planet plucks a tuned string when 
 
 ## Play and edit
 
-- **Listen** opens five arrangements. Play, pause, restart, step to the next pluck, scrub the playhead, change speed and volume, or toggle looping. Speed changes the time between plucks while preserving pitch. The atlas can expand to fill the viewport.
+- **Listen** offers five year-round pieces and a [40-piece Christmas collection](https://davidfreeborn.github.io/interactive-visualizers/gravitational-harp/?collection=christmas). Browse either collection without interrupting the current piece. Play, pause, restart, step to the next pluck, scrub the playhead, change speed and volume, or toggle looping. Speed changes the time between plucks while preserving pitch. The instrument can expand to fill the viewport.
 - **Orbits** lets you add, remove and position planets with circular, elliptical or driven spiral trajectories. Select a string to drag either anchor. The inspector gives precise control over the star, orbital elements, anchor coordinates, string diameter, material and tension. Turn off the tuning lock to hear the pitch change with length.
 - **Score** is a four-part piano roll. Set the metre, tempo, subdivisions and number of bars. A column can contain chords or independent attacks from different parts. Empty cells make rests. The grid represents onsets, with each pluck decaying naturally. Play builds any changed score before starting. Build orbits shows the resulting system.
 - **Open** and **Save** read and write versioned .harp.json files containing the drawn system and draft score. Undo and redo cover edits during the current page session. The last project is restored on the same browser and origin where local storage is available. The application uses no accounts, analytics or external assets.
@@ -45,5 +45,12 @@ The model suite covers Kepler residuals, orbital invariants, analytic and driven
 ## Repertoire and sources
 
 First Light is an original miniature. The other settings adapt the traditional French round Frère Jacques, Pachelbel's Canon in D, the traditional Japanese melody Sakura Sakura and Beethoven's Ode to Joy. The page links to scores and model references in its methodology section.
+
+The Christmas collection includes traditional melodies, early choral music and themes from the concert repertoire. The settings use historic melodies with new plucked accompaniments. Some use a verse, refrain or excerpt and adapt the cadence to loop. Some regroup the metre on the piano roll while preserving the rhythmic proportions. In Christmas Is Coming, four phase-shifted planets share one set of strings. In Gabriel’s Message, each beat in the roll represents a dotted-quarter pulse.
+
+- Leontovych’s [Shchedryk](https://imslp.org/wiki/Carol_of_the_Bells_(Leontovych,_Mykola)) and Tchaikovsky’s [The Nutcracker](https://imslp.org/wiki/The_Nutcracker_(ballet),_Op.71_(Tchaikovsky,_Pyotr)).
+- Corelli’s [Christmas Concerto](https://www.mutopiaproject.org/cgibin/piece-info.cgi?id=298) and Handel’s [Messiah](https://imslp.org/wiki/Messiah,_HWV_56_(Handel,_George_Frideric)).
+- The early collections [Piae Cantiones](https://urresearch.rochester.edu/institutionalPublicationPublicView.action?institutionalItemId=25148) and [Cancionero de Uppsala](https://imslp.org/wiki/Cancionero_de_Upsala_(Various)), and Holst’s [setting of Personent Hodie](https://imslp.org/wiki/Christmas_Song_(Holst,_Gustav)).
+- The traditional tune references include the [John Chambers ABC collection](https://trillian.mit.edu/~jc/music/abc/) and [Paul Hardy’s Xmas Tunebook](https://www.pghardy.net/tunebooks/). The source link for the selected Christmas piece appears in the page’s methodology section.
 
 The locally bundled EB Garamond and Inter fonts ship with their SIL Open Font Licences in the harp’s asset directory.

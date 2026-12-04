@@ -58,6 +58,27 @@ test('an exact unison canon shares strings across phase-shifted planets', () => 
   assert.equal(new Set(auto.scene.planets.map(p => p.phase)).size, 3);
 });
 
+test('Christmas melodies preserve the bell motif, a triplet and a pickup', () => {
+  const score = id => presetScore(PRESETS.find(p => p.id === id));
+  const attacks = id => score(id).parts[0].notes.map(n => [n.step, n.midi]);
+  assert.deepEqual(attacks('shchedryk').slice(0, 4), [[0, 72], [2, 71], [3, 72], [4, 69]]);
+  assert.deepEqual(attacks('sugar-plum-fairy').slice(0, 4), [[2, 91], [3, 88], [4, 91], [6, 90]]);
+  assert.deepEqual(attacks('waltz-of-the-flowers').filter(([step, midi]) => step >= 27 && step < 30 && midi > 81),
+    [[27, 85], [28, 86], [29, 85]]);
+  const ships = score('i-saw-three-ships');
+  assert.deepEqual(ships.parts[0].notes.at(-1), { step: loopTicks(ships) - 1, midi: 62 });
+});
+
+test('the Christmas round uses four planets on one ring and shares its strings', () => {
+  const score = presetScore(PRESETS.find(p => p.id === 'christmas-is-coming'));
+  const plan = compileScore(score);
+  const single = compileScore({ ...score, layout: 'single' });
+  assert.equal(plan.scene.planets.length, 4);
+  assert.equal(new Set(plan.scene.planets.map(planet => planet.a)).size, 1);
+  assert.equal(new Set(plan.scene.planets.map(planet => planet.phase)).size, 4);
+  assert.equal(plan.scene.strings.length * 4, single.scene.strings.length);
+});
+
 test('a regular repeating score needs one carrier and one string per distinct tone', () => {
   const score = emptyScore();
   score.parts[0].notes = Array.from({ length: loopTicks(score) }, (_, step) =>

@@ -1,4 +1,5 @@
 import { parseNote, stepsPerBar } from './music.js';
+import { CHRISTMAS_PRESETS } from './christmas.js';
 
 function part(id, name, sound, volume, bars, size) {
   return { id, name, sound, volume, muted: false, notes: bars.flatMap((bar, index) =>
@@ -102,6 +103,7 @@ export const PRESETS = [
       ], 8),
       part('bass', 'Counterline', 'harp', .60, odeHarmony, 8),
     ] },
+  ...CHRISTMAS_PRESETS,
 ];
 
 export function presetScore(preset = PRESETS[0]) {

@@ -19,15 +19,26 @@ const seek = $('seek');
 const volume = $('volume');
 const reduceMedia = matchMedia('(prefers-reduced-motion: reduce)');
 const workbench = instrument.querySelector('.workbench');
+const christmasLink = new URLSearchParams(location.search).get('collection') === 'christmas';
+const playlists = {
+  standard: PRESETS.filter(preset => preset.collection !== 'christmas'),
+  christmas: PRESETS.filter(preset => preset.collection === 'christmas'),
+};
+const itemsPerPage = 5;
+
+function starterProject() {
+  if (christmasLink) return projectForScore(presetScore(playlists.christmas[0]));
+  return firstProject();
+}
 
 function restoreProject() {
   try {
     const raw = localStorage.getItem(STORAGE);
     if (raw) return { project: readProject(raw) };
   } catch {
-    return { project: firstProject(), recovered: true };
+    return { project: starterProject(), recovered: true };
   }
-  return { project: firstProject() };
+  return { project: starterProject() };
 }
 
 function loadPrefs() {
@@ -42,6 +53,10 @@ function loadPrefs() {
 
 const initial = restoreProject();
 let project = initial.project;
+let repertoireCollection = christmasLink ? 'christmas' : activeCollection();
+let repertoirePage = activeRepertoirePage();
+let renderedRepertoire = '';
+
 const prefs = loadPrefs();
 const undo = [];
 const redo = [];
@@ -159,7 +174,45 @@ function walkHistory(direction) {
   report(direction < 0 ? 'Edit undone.' : 'Edit restored.');
 }
 
+function activeCollection() {
+  return PRESETS.find(preset => preset.id === project.builtScore?.preset)?.collection === 'christmas' ? 'christmas' : 'standard';
+}
+
+function activeRepertoirePage() {
+  const active = playlists[repertoireCollection].findIndex(preset => preset.id === project.builtScore?.preset);
+  return Math.floor(Math.max(0, active) / itemsPerPage);
+}
+
+function browseCollection(collection) {
+  if (repertoireCollection === collection) return;
+  repertoireCollection = collection;
+  repertoirePage = activeRepertoirePage();
+  renderRepertoire();
+}
+
+function browseRepertoirePage(delta) {
+  const lastPage = Math.ceil(playlists[repertoireCollection].length / itemsPerPage) - 1;
+  repertoirePage = clamp(repertoirePage + delta, 0, lastPage);
+  renderRepertoire();
+}
+
 function renderRepertoire() {
+  const pieces = playlists[repertoireCollection];
+  const first = repertoirePage * itemsPerPage;
+  const end = Math.min(first + itemsPerPage, pieces.length);
+  const key = repertoireCollection + '/' + repertoirePage;
+  if (key !== renderedRepertoire) {
+    buildRepertoire(pieces.slice(first, end));
+    renderedRepertoire = key;
+  }
+  for (const collection of Object.keys(playlists)) {
+    $('repertoire-' + collection).setAttribute('aria-pressed', String(collection === repertoireCollection));
+  }
+  $('repertoire-pagination').hidden = pieces.length <= itemsPerPage;
+  $('repertoire-prev').disabled = first === 0;
+  $('repertoire-next').disabled = end === pieces.length;
+  setText($('repertoire-range'), (first + 1) + '–' + end + ' of ' + pieces.length);
+
   for (const el of $('preset-list').children) {
     const active = project.builtScore?.preset === el.dataset.preset;
     const press = String(active);
@@ -174,9 +227,10 @@ function renderRepertoire() {
   $('piece-strings').textContent = project.scene.strings.length;
 }
 
-function buildRepertoire() {
+function buildRepertoire(presets) {
   const list = $('preset-list');
-  for (const preset of PRESETS) {
+  list.replaceChildren();
+  for (const preset of presets) {
     const item = button('', 'preset', () => choosePreset(preset), { 'data-preset': preset.id, 'aria-pressed': false });
     item.append(node('span', {}, [
       node('span', { class: 'preset-name', text: preset.title }),
@@ -229,6 +283,14 @@ function renderPanels({ refreshRoll = true } = {}) {
   }
   $('undo').disabled = undo.length === 0;
   $('redo').disabled = redo.length === 0;
+  const preset = PRESETS.find(p => p.id === project.builtScore?.preset);
+  const source = $('seasonal-score-source');
+  source.hidden = !preset?.source;
+  if (preset?.source) {
+    const link = source.querySelector('a');
+    link.href = preset.source;
+    setText(link, preset.title + ' · source score');
+  }
   if (mode !== 'score') renderTitle();
   if (mode === 'listen') renderRepertoire();
   if (mode === 'orbits') renderOrbits($('orbit-editor'), project.scene, orbitSection, selected, orbitActions);
@@ -682,6 +744,10 @@ async function openProject(file) {
     partId = next.score.parts[0].id;
     rollFresh = true;
     useProject(next);
+    if (next.builtScore?.preset) {
+      repertoireCollection = activeCollection();
+      repertoirePage = activeRepertoirePage();
+    }
     setMode(next.builtScore ? 'listen' : 'orbits');
     report('Opened ' + file.name + '.');
   } catch (error) {
@@ -742,6 +808,10 @@ function bindControls() {
     event.preventDefault();
     setMode(modes[next], true);
   });
+  $('repertoire-standard').addEventListener('click', () => browseCollection('standard'));
+  $('repertoire-christmas').addEventListener('click', () => browseCollection('christmas'));
+  $('repertoire-prev').addEventListener('click', () => browseRepertoirePage(-1));
+  $('repertoire-next').addEventListener('click', () => browseRepertoirePage(1));
   $('edit-score').addEventListener('click', () => setMode('score', true));
   $('new-score').addEventListener('click', newScore);
   $('orbit-study').addEventListener('click', () => {
@@ -825,10 +895,9 @@ function bindControls() {
 }
 
 fillIcons();
-buildRepertoire();
 bindControls();
 updateVolume();
 stage.resize();
 setSystem({ fit: true });
 renderPanels();
-report(initial.recovered ? 'The last local project could not be restored. First Light is ready to play.' : 'Space plays or pauses.');
+report(initial.recovered ? 'The last local project could not be restored. A preset is ready to play.' : 'Space plays or pauses.');

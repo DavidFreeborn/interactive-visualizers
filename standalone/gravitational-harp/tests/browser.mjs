@@ -152,6 +152,86 @@ try {
     }
   });
 
+  await check('all 40 Christmas pieces are reachable, playable scores', async () => {
+    const list = page.locator('.preset');
+    const range = page.locator('#repertoire-range');
+    const previous = btn('Previous pieces');
+    const next = btn('Next pieces');
+    await btn('Christmas').press('Enter');
+    assert.equal(await btn('Christmas').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('#scene-title').innerText(), 'First Light');
+    assert.ok(await previous.isDisabled());
+    const ids = new Set();
+    for (let start = 1; start <= 40; start += 5) {
+      assert.equal(await range.innerText(), start + '–' + (start + 4) + ' of 40');
+      assert.equal(await list.count(), 5);
+      for (const item of await list.all()) {
+        ids.add(await item.getAttribute('data-preset'));
+        const name = await item.locator('.preset-name').innerText();
+        await item.click();
+        assert.equal(await page.locator('#scene-title').innerText(), name);
+        assert.equal(await item.getAttribute('aria-pressed'), 'true');
+        assert.ok(Number(await page.locator('#piece-strings').innerText()) > 0);
+      }
+      if (start < 36) await next.press('Enter');
+    }
+    assert.equal(ids.size, 40);
+    assert.ok(await next.isDisabled());
+    await previous.press('Enter');
+    assert.equal(await range.innerText(), '31–35 of 40');
+    await btn('All year').click();
+    assert.ok(await range.isHidden());
+    assert.equal(await page.locator('#scene-title').innerText(), 'Away in a Manger');
+    await page.locator('[data-preset="first-light"]').click();
+  });
+
+  await check('Christmas link, loop seam, source credit and mobile reflow', async () => {
+    const seasonalContext = await browser.newContext({ viewport: base });
+    try {
+      const seasonal = await seasonalContext.newPage();
+      seasonal.on('pageerror', error => errors.push(error.message));
+      seasonal.on('response', res => { if (res.status() >= 400) errors.push(res.status() + ' ' + res.url()); });
+      await seasonal.goto(url + '?collection=christmas');
+      await waitText(seasonal, '#scene-title', 'Shchedryk');
+      assert.ok(await seasonal.locator('[data-preset="shchedryk"][aria-pressed="true"]').isVisible());
+      await testAxe(seasonal, 'Christmas collection');
+      await shot(seasonal, 'christmas');
+      const seek = seasonal.locator('#seek');
+      const end = Number(await seek.getAttribute('max'));
+      await seek.fill(String(end - .25));
+      await btn('Play', seasonal).click();
+      await seasonal.waitForFunction(() => document.getElementById('seek').valueAsNumber < .35
+        && document.getElementById('now-playing').textContent.includes('C5'));
+      await btn('All year', seasonal).click();
+      assert.ok(await btn('Pause', seasonal).isVisible());
+      assert.match(await seasonal.locator('#scene-title').innerText(), /Shchedryk/);
+      await btn('Christmas', seasonal).click();
+      await btn('Pause', seasonal).click();
+      await seasonal.locator('.model-link').click();
+      const source = seasonal.locator('#seasonal-score-source a');
+      assert.match(await source.getAttribute('href'), /Leontovych/);
+      await btn('Next pieces', seasonal).click();
+      await seasonal.locator('[data-preset="christmas-is-coming"]').click();
+      assert.equal(await seasonal.locator('#piece-planets').innerText(), '4');
+      await shot(seasonal, 'christmas-round');
+      await seasonal.waitForFunction(() => JSON.parse(localStorage.getItem('gravitational-harp/project/v1'))?.builtScore?.preset
+        === 'christmas-is-coming');
+      await seasonal.reload();
+      assert.equal(await seasonal.locator('#repertoire-range').innerText(), '6–10 of 40');
+      assert.ok(await seasonal.locator('[data-preset="christmas-is-coming"][aria-pressed="true"]').isVisible());
+      await seasonal.setViewportSize({ width: 320, height: 670 });
+      assert.equal(await seasonal.evaluate(() => document.documentElement.scrollWidth), 320);
+      await testAxe(seasonal, 'Christmas mobile collection');
+      await shot(seasonal, 'christmas-mobile');
+      await tab('Orbits', seasonal).click();
+      await btn('Orbit study', seasonal).click();
+      assert.match(await seasonal.locator('#scene-title').innerText(), /Free orbits/);
+      assert.ok(await source.isHidden());
+    } finally {
+      await seasonalContext.close();
+    }
+  });
+
   await check('orbital study, numeric controls, planet dragging and undo/redo', async () => {
     await tab('Orbits').click();
     await btn('Orbit study').click();
@@ -247,6 +327,10 @@ try {
     assert.equal(await page.locator('#scene-title').innerText(), 'Browser test round');
     await page.reload();
     await waitText(page, '#scene-title', 'Browser test round');
+    await page.goto(url + '?collection=christmas');
+    await waitText(page, '#scene-title', 'Browser test round');
+    assert.equal(await btn('Christmas').getAttribute('aria-pressed'), 'true');
+    await btn('All year').click();
   });
 
   await check('small viewports, reflow and reduced-motion playback', async () => {
